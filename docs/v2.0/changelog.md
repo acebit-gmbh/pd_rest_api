@@ -23,6 +23,7 @@ Server 20.0.0 keeps the v2.0 routes and fields listed under Server 19.x and make
 - every request body must carry a `Content-Length`: a body sent with `Transfer-Encoding: chunked` answers `411 Length Required`
 - a `type` change in `PATCH .../entries/{id}` into `password` or `custom` keeps the old type's values as custom fields; a change into another type starts the new type's values empty (between `password` and `custom` the custom fields stay)
 - `credit_card.card` knows `other`; a write of `credit_card.card`, `putty.protocol` or `teamviewer.mode` answers `400` for a word it does not know, and `""` leaves the stored value as it is
+- a link must point to an entry that exists: `POST .../entries` with `is_link: true`, and a `PATCH` that makes an entry a link or changes the `linked_item` of a link, answer `400` for a `linked_item` that is empty or names no entry of the database
 - a group name with one of the characters `\` `/` `:` `*` `?` `"` `<` `>` `|` answers `400` on `POST` and `PATCH /admin/groups`
 - the name of a `password_depot` account with one of those characters answers `400` on `POST` and `PATCH /admin/users`
 - `importance` strings map to the levels the desktop and mobile clients show
@@ -1001,6 +1002,8 @@ A `PATCH /databases/{db}/entries/{id}` or `PATCH /databases/{db}/folders/{id}` c
 Whatever the refusal, the item is exactly as the request found it: every field, its icon, its one-time-code settings, its author, its history -- no new history item, and none evicted to make room for one -- and its second password. A client can correct the body and retry against the item's previous values. The same now holds for a folder, whose body used to be applied key by key with nothing restored at all, so that a bad value in one key left the keys before it written.
 
 Three refusals are new with this release, on `POST` and on `PATCH` alike: an entry may not be a link to itself, it may not be a link to another link, and it may not become a link while another link already points at it. All three answer `400`. They are judged on the entry the body would produce, not on what the body asks for, so a `PATCH` that says nothing about the link is judged on the link the entry already has; send `is_link: false`, or a `linked_item` that points at an entry which is not itself a link, to mend one.
+
+Also new, and also `400`: a link must point to an entry that exists in the database. It is asked of a `POST` with `is_link: true`, and of a `PATCH` only when the body makes the entry a link or changes the `linked_item` of a link, so a link whose entry was deleted for good later can still be renamed and deleted. See [Link Targets](api-reference/entries.md#link-targets).
 
 A second-password change requested in the same call with `X-New-Second-Password` follows the same rule: it is applied only when the whole request succeeds. On an entry that is a link, setting one no longer re-encrypts the stored field values of the entry the link points at.
 

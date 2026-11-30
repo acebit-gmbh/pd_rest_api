@@ -1036,8 +1036,10 @@ paths:
 
         From Server 20.0.0 `is_link` and `linked_item` are weighed exactly as
         on `updateEntry`: `403` for a target you may not read or use, that is
-        sealed for you, that is a folder or that was deleted, then `400` for a
-        link to itself or to another link. Earlier servers accepted a link to
+        sealed for you, that is a folder or that is in the recycle bin, then
+        `400` for a link to itself or to another link, and `400` for a
+        `linked_item` that is missing, empty or names no entry of the
+        database. Earlier servers accepted a link to
         a link here, and the entry could then never be updated again.
 
         Server 20.0.0 and later: a non-empty `X-New-Second-Password` is
@@ -1233,7 +1235,11 @@ paths:
         `403` above, these are judged on the entry the body would produce, so
         a `PATCH` that says nothing about the link is judged on the link the
         entry already has; send `is_link: false`, or a `linked_item` that
-        points at an entry which is not itself a link, to mend one. On an
+        points at an entry which is not itself a link, to mend one. A body
+        that makes the entry a link, or changes the `linked_item` of a link,
+        must name an entry that exists in the database (`400` otherwise);
+        this is not asked of a link the body leaves as it is, so a link whose
+        entry was deleted for good can still be renamed. On an
         entry that is a link, a second-password change no longer re-encrypts
         the stored field values of the entry the link points at.
         Earlier servers kept a second-password change in effect after a
@@ -8307,7 +8313,7 @@ components:
           type: string
           format: uuid
           nullable: true
-          description: Target entry ID when is_link is true, otherwise null; present in full password, custom, encrypted_file and certificate responses.
+          description: Target entry ID when is_link is true, otherwise null; present in full password, custom, encrypted_file and certificate responses. A create with is_link true, or an update that makes the entry a link or changes the linked_item of a link, must name an entry that exists in the database (400 otherwise).
         is_template:
           type: boolean
         info_template:

@@ -42,6 +42,8 @@ Encrypted-file and certificate entries follow these same rules. Their bin rows u
 
 A deleted **folder** is one item. It travels into the bin with its sub-folders and its entries, is listed as a single row, and is restored or destroyed as a whole. The entries below it are not listed separately and are not addressable by their own ids.
 
+An entry or sub-folder deleted from a folder before the folder itself is deleted goes with that folder while the folder is in the bin: the bin lists the folder alone, and the item is not listed on its own. This holds for every caller: whoever does not see the folder in the bin -- without `can_manage`, a folder somebody else deleted -- does not see the item either, even after deleting it themselves, until the folder is restored. Restoring the folder does not restore it: the item stays in the bin, is listed on its own from then on (see [Who Sees What](#who-sees-what)), and is restored or destroyed by itself. Destroying the folder -- with [Delete Item](#delete-item) or [Empty Recycle Bin](#empty-recycle-bin) -- destroys the item with it.
+
 **How many the bin keeps.** The database's `recycle_bin.keep` says how many items the bin holds. Once there are more, the oldest are dropped -- destroyed, with no further notice, and not counted as a deletion by anyone. A client that wants an item back should not leave it in the bin.
 
 **When the bin is off.** An administrator can set the server to keep no recycle bin. `recycle_bin.enabled` is then `false`, `keep` is `0`, and a delete with `mode=recycle` -- or without `mode` -- destroys the item instead of binning it, which is what the Windows client does under the same setting. These endpoints still answer.
@@ -52,7 +54,7 @@ A deleted **folder** is one item. It travels into the bin with its sub-folders a
 
 Two rules decide what a caller finds in a database's bin:
 
-- **Your own deletions are always yours.** Every caller sees the items that caller deleted, whether or not `can_manage` is set. Acting on one is a separate question: putting an item back needs the right on the folder it returns to (see [Restore Item](#restore-item)), and destroying one needs the right to delete it (see [Delete Item](#delete-item)).
+- **Your own deletions are yours.** Every caller sees the items that caller deleted, whether or not `can_manage` is set -- except an item that lies in the bin inside a folder somebody else deleted afterwards (see [Items in the Bin](#items-in-the-bin)). Acting on one is a separate question: putting an item back needs the right on the folder it returns to (see [Restore Item](#restore-item)), and destroying one needs the right to delete it (see [Delete Item](#delete-item)).
 - **Other people's deletions need `can_manage`.** The database's [`recycle_bin.can_manage`](databases.md#recycle-bin-capability) says whether this caller may also see and act on items *other* people deleted. When it is `false`, those items are not listed, and their ids answer `404` on every route here -- the same answer as an id that is not in the bin at all.
 
 `can_manage` is computed for the current caller and for that one database, so it can differ from one database to the next in the same session. It is `true` for a server administrator, and for a user who administers that database -- whom its `db_admins` lists, directly or through a group --; an administrator of another database sees only what they deleted themselves. Read it from the database object rather than deriving it from a role.

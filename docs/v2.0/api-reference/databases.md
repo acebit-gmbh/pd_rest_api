@@ -441,6 +441,8 @@ POST /v2.0/admin/databases
 
 Creates a new database.
 
+*Server 20.0.0 and later.* The caller becomes the owner of the new database, and the users and groups in `db_admins` administer it. The owner and the administrators see every folder and entry of the database listed, with its name, user name and URLs (the level `view`), but not its passwords or other secret values, and they cannot add, change or delete entries: for that, the owner gives themselves a permission, for example with [Create Permission](permissions.md#create-permission), to which the server's **Access granted to oneself by managers and administrators** policy applies (see [Authorization](permissions.md#authorization)).
+
 #### Request Body
 
 | Field | Type | Required | Description |
