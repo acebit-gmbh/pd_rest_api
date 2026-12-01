@@ -74,7 +74,10 @@ info:
     Android client the policy does not allow answers 403 / error.code 4036
     and `The Android client is disabled on this server.` Other platforms it
     does not allow answer 403 / error.code 403 with a platform-specific
-    message.
+    message. Where the value set for the user or for one of the user's
+    groups leaves the platform out, the message is `The <platform> client is
+    not allowed for your account. Please contact your administrator.`
+    instead, with the same status and code.
     `X-PD-Client` is allowed by CORS. No User-Agent inference is performed;
     this declaration is not device attestation. Build is informational.
     The version is compared with the server's Minimum client version policy
@@ -6605,8 +6608,11 @@ components:
         platforms use error.code 403 with a platform-specific message. Applies
         at login, on OIDC discovery (`GET /auth/oidc`) and on authenticated
         requests, including existing sessions. A platform the server's Allowed
-        client platforms policy leaves out is answered the same way. A client
-        whose declared version is below the server's Minimum client version
+        client platforms policy leaves out is answered the same way; where the
+        value set for the user or for one of the user's groups leaves it out,
+        the message is "The <platform> client is not allowed for your account.
+        Please contact your administrator." with the same status and code.
+        A client whose declared version is below the server's Minimum client version
         policy (session.client.min_version), or that declares none where a
         minimum applies, gets error.code 4037 with a message naming the version
         required, at login and on authenticated requests of its session; the
@@ -6645,6 +6651,11 @@ components:
                 error:
                   code: 4036
                   message: "The Android client is disabled on this server."
+            androidNotAllowedForAccount:
+              value:
+                error:
+                  code: 4036
+                  message: "The Android client is not allowed for your account. Please contact your administrator."
             clientOutdated:
               value:
                 error:
@@ -9906,8 +9917,9 @@ components:
                 `uploadDocumentContent`: the item, or something inside the folder, is
                 being edited by another user; nothing was deleted or written, Server
                 20.0.0 and later), `4036` (`PD_ERRCODE_ANDROID_DISABLED` -- the
-                Android client is disabled, at login, on OIDC discovery or on
-                authenticated requests, Server 20.0.0 and later), `4037`
+                Allowed client platforms policy refuses the Android client, for
+                the whole server or for the account, at login, on OIDC discovery
+                or on authenticated requests, Server 20.0.0 and later), `4037`
                 (`PD_ERRCODE_CLIENT_OUTDATED` -- the client's declared version is
                 below the server's Minimum client version policy, Server 20.0.0
                 and later), `4038` (`PD_ERRCODE_ADMIN_PASSWORD_RULES` -- `login`

@@ -74,7 +74,9 @@ When Android is disabled, the response is **HTTP `403` with `error.code: 4036`**
 }
 ```
 
-Other disabled platforms return HTTP `403` with `error.code: 403` and a platform-specific message. Treat these responses as an administrator policy restriction, not as incorrect credentials or a request to retry login. They do not count towards the IP lockout (`429`). Branch on the numeric status and code.
+Other disabled platforms return HTTP `403` with `error.code: 403` and a platform-specific message.
+
+For Android as for the other platforms, the message says where the platform is left out: `The <platform> client is disabled on this server.` where the server's own value of the policy leaves it out, or the default where no value is set; `The <platform> client is not allowed for your account. Please contact your administrator.` where the value set for the user or for one of the user's groups leaves it out, for example `The web client is not allowed for your account. Please contact your administrator.` The status and `error.code` are the same in both cases (`4036` for Android). Treat these responses as an administrator policy restriction, not as incorrect credentials or a request to retry login. They do not count towards the IP lockout (`429`). Branch on the numeric status and code.
 
 `X-PD-Client` is permitted by the server's CORS preflight response. Client identity is supplied by the application; it is not device attestation. The build is informational. The version decides only whether the **Minimum client version** policy refuses the client; it grants no permission.
 
@@ -702,7 +704,7 @@ Malformed or conflicting [client identity](#client-identity-and-supported-client
 
 **403 -- Client platform disabled**
 
-An Android client that the server's **Allowed client platforms** policy does not allow receives `403` with `error.code: 4036` and the message `The Android client is disabled on this server.` Other platforms it does not allow receive `error.code: 403`. This check also applies after login, on authenticated requests; see [Platform Policy and Sessions](#platform-policy-and-sessions).
+An Android client that the server's **Allowed client platforms** policy does not allow receives `403` with `error.code: 4036` and the message `The Android client is disabled on this server.`, or `The Android client is not allowed for your account. Please contact your administrator.` where the value set for the user or for one of the user's groups leaves it out. Other platforms it does not allow receive `error.code: 403` with the same messages for their platform. This check also applies after login, on authenticated requests; see [Platform Policy and Sessions](#platform-policy-and-sessions).
 
 **403 -- Client version below the minimum** *(`error.code` `4037`)*
 
