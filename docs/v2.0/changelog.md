@@ -700,6 +700,10 @@ Permissions issued by a user who does not manage the database -- with the Grant 
 
 `GET /admin/alerts` and `GET /admin/alerts/{id}` require a server administrator or super-administrator, as creating, updating and deleting alerts already did. Other admin-scope callers receive `403` with `error.code` `403` (default message: "This account does not have any of the server roles required for this operation."). An unknown alert id still answers `404`.
 
+#### `database_modified` Alerts for Changes of Permissions
+
+An alert of the type `database_modified` also fires when the permissions of a database change: a permission added, changed or removed -- through the REST API, on the database's *Permissions* page in the Server Manager, or with *Assign database* on its *Users* or *Groups* page --, a folder or entry given its own permissions or set back to the permissions above it, and ownership taken. It fires once for each change, after any `permission_added`, `permission_modified` or `permission_deleted` alerts of the same change, and its reason names the database and, on the lines below, each user or group whose permission changed, or the folder or entry given its own permissions or set back. With `filter_by_databases` it fires only for the databases in `database_ids`; with `filter_by_users`, only for changes made by the users in `user_ids`. A recipient of both kinds of alert receives one message of each for the same change.
+
 #### `super_admin` Role Is Not Applied Through REST (Behavior Change)
 
 In `POST /admin/users` and `PATCH /admin/users/{id}`, `"super_admin"` is still accepted in `roles` without an error, but it is not applied. This matches the documented rule that `super_admin` is read-only and cannot be assigned through the API. A user created through REST is never a super-administrator, and a `PATCH` does not make an account one. A `PATCH` on a super-administrator account is refused with `403`, as before. The other roles in the array are applied as before.

@@ -55,7 +55,7 @@ Includes all compact fields plus:
 | `server_options_modified` | Server options were modified |
 | `database_added` | A new database was added |
 | `database_deleted` | A database was deleted |
-| `database_modified` | A database was modified |
+| `database_modified` | A database's properties were changed; from Server 20.0.0 also its permissions: a permission added, changed or removed, a folder or entry given its own permissions or set back to the permissions above it, or ownership taken |
 | `database_exported` | A database was exported/sent |
 | `database_size_changed` | A database size changed significantly |
 | `user_added` | A new user was added |
