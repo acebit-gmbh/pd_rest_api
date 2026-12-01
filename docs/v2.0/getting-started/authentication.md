@@ -284,10 +284,12 @@ If two-factor authentication is enabled for the user, the login flow has additio
 | `459` or `460` after sending `tfatoken` | The server did not accept the trusted-device token | Discard the token, then continue as for `459` / `460` |
 | `401` with `error.code` `4012` | E-mail 2FA: the server cannot send the verification e-mail | Tell the user to contact the administrator; do not retry automatically; never report a wrong password |
 | `401` with `error.code` `4013` | E-mail 2FA: the account has no e-mail address | Tell the user to contact the administrator |
+| `401` with `error.code` `4015` | The account is signed in elsewhere, and the server does not allow a second session | Tell the user to sign out there first or to contact the administrator; do not retry automatically |
+| `401` with `error.code` `4017` (`400` from `/auth/webauthn/begin`) | The sign-in method is switched off on the server | Offer another sign-in method or tell the user to contact the administrator |
 
 With `459` and `460`, `error.trust_device_possible` says whether the device can be trusted: when it is `true` and the user opted in, send `"trust_device": true` together with `tfacode`.
 
-*`4012`, `4013` and trusted devices require Server 20.0.0 or later; see [Error Responses](../api-reference/authentication.md#error-responses).*
+*`4012`, `4013`, `4015`, `4017` and trusted devices require Server 20.0.0 or later; see [Error Responses](../api-reference/authentication.md#error-responses).*
 
 ### Login with 2FA Code
 

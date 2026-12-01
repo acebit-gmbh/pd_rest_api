@@ -146,7 +146,15 @@ info:
     authentication, the verification e-mail cannot be sent) and `4013`
     (`PD_ERRCODE_2FA_EMAIL_MISSING` -- e-mail two-factor authentication, no
     e-mail address), both with HTTP `401` from `POST /auth/login` (Server
-    20.0.0 and later); `4030` (`PD_ERRCODE_SECOND_PASSWORD_READ_ONLY` -- the
+    20.0.0 and later); `4015` (`PD_ERRCODE_ALREADY_SIGNED_IN` -- the account
+    is signed in elsewhere: the server's Second sign-in of the same user
+    policy refuses another session, or the account has a Server Manager
+    session; HTTP `401` from `POST /auth/login` and
+    `POST /auth/webauthn/complete`, Server 20.0.0 and later); `4017`
+    (`PD_ERRCODE_SIGN_IN_METHOD_OFF` -- the sign-in method is switched off on
+    the server for every account, HTTP `401` from `POST /auth/login` and
+    HTTP `400` from `POST /auth/webauthn/begin`, Server 20.0.0 and later);
+    `4030` (`PD_ERRCODE_SECOND_PASSWORD_READ_ONLY` -- the
     entry is protected by a second password and cannot be changed in this
     version, or the request sets, changes or removes a second password with
     `X-New-Second-Password`; nothing was written, Server 20.0.0 and later),
@@ -441,9 +449,9 @@ paths:
             policy does not allow it, so not among its `auth_modes`), except a
             method the policy's value enforced at server scope excludes: it is
             answered "This method of authentication is not supported..." for every user
-            name. The failed sign-in at which the lock-out policy
+            name, with `4017` (below). The failed sign-in at which the lock-out policy
             (auth.lockout.threshold) disables an account, or blocks such an
-            address, is answered as every other failed one. None of these has
+            address, is answered as every other failed one. None of the others has
             a sub-code of its own, and the server log names the reason; `4012`
             (`PD_ERRCODE_2FA_EMAIL_SEND_FAILED`) -- two-factor mode is `email`
             and the server cannot send the verification e-mail; `4013`
@@ -451,8 +459,16 @@ paths:
             the account has no e-mail address. Neither 4012 nor 4013 means the
             password was wrong, and neither counts towards the IP lockout (429).
             A login with a `tfatoken` the server accepts meets neither.
-            4012/4013: Server 20.0.0 and later. Keep a stored `tfatoken` on
-            every `401`.
+            4012/4013: Server 20.0.0 and later. `4015`
+            (`PD_ERRCODE_ALREADY_SIGNED_IN`) -- the account is signed in
+            elsewhere (see the Second sign-in policy below). `4017`
+            (`PD_ERRCODE_SIGN_IN_METHOD_OFF`) -- the method is switched off on
+            the server for every account: the Allowed sign-in methods value
+            enforced at server scope leaves it out, with every `auth` method,
+            negotiate included; checked before the user name, token or identity
+            provider is looked at, the same answer for every user name, and
+            counted towards the IP lockout (429). 4015/4017: Server 20.0.0 and
+            later. Keep a stored `tfatoken` on every `401`.
             Server 20.0.0 and later: `401` also answers a login that must
             complete a second factor (required by the server's policies)
             when the server's Allowed second-factor methods policy allows none
@@ -474,9 +490,10 @@ paths:
             Server 20.0.0 and later: the server's Second sign-in of the same
             user policy (session.concurrent) is applied once the second factor
             is verified, or once the credential is accepted where none is
-            asked. A login it refuses answers `401` with the policy's message,
-            which names the address of the other session, counts towards the
-            IP lockout (429) and issues no token and no `tfatoken`; a login
+            asked. A login it refuses answers `401` with `error.code` `4015`
+            and the policy's message, which names the address of the other
+            session, does not count towards the IP lockout (429) and issues no
+            token and no `tfatoken`; a login
             answered `459` or `460`, or refused for another reason, ends none
             of the account's sessions. The policy weighs the account's
             sessions over the classic protocol alone, never its REST sessions.
@@ -513,6 +530,18 @@ paths:
                     error:
                       code: 4013
                       message: "User email is not defined. Please contact your Password Depot Server administrator."
+                alreadySignedIn:
+                  summary: Signed in elsewhere (Server 20.0.0 and later)
+                  value:
+                    error:
+                      code: 4015
+                      message: "Already logged in (from IP 192.0.2.10)."
+                methodOff:
+                  summary: Sign-in method switched off on the server (Server 20.0.0 and later)
+                  value:
+                    error:
+                      code: 4017
+                      message: "This method of authentication is not supported. Please use another one or contact the administrator of Password Depot Enterprise Server."
                 secondFactorNoMethod:
                   summary: A second factor is required and the policies allow no method (Server 20.0.0 and later)
                   value:
@@ -3932,8 +3961,10 @@ paths:
         20.0.0 the Allowed sign-in methods value enforced at server scope
         leaves out `webauthn`, on earlier servers WebAuthn is switched off -
         the request is answered `400` "This method of authentication is not
-        supported..." for every user name; this answer does not count
-        towards the IP lockout (429).
+        supported..." for every user name, before the user name is looked
+        at; from Server 20.0.0 with `error.code` `4017`
+        (`PD_ERRCODE_SIGN_IN_METHOD_OFF`), and this answer counts towards the
+        IP lockout (429).
       requestBody:
         required: true
         content:
@@ -3972,7 +4003,15 @@ paths:
         carries `tfatoken` or `tfatoken_expires_at`, and a `tfatoken` in the
         request is not read. Server 20.0.0 and later: with the client scope
         the response also carries `policy`, the user's client policy bundle,
-        as `/auth/login` does.
+        as `/auth/login` does. Server 20.0.0 and later: of the Second sign-in
+        of the same user policy only a value set for a group or the user
+        applies here, never the server's, and only one that refuses another
+        session or ends the other one. Where such a value applies, the step
+        answers `401` with `error.code` `4015` (`PD_ERRCODE_ALREADY_SIGNED_IN`)
+        once the assertion was verified while the account has a Server
+        Manager session, or a session over the classic protocol and the value
+        refuses another session; it does not count towards the IP lockout
+        (429).
       requestBody:
         required: true
         content:
@@ -9850,7 +9889,13 @@ components:
                 authentication, the verification e-mail cannot be sent) and `4013`
                 (`PD_ERRCODE_2FA_EMAIL_MISSING` -- e-mail two-factor authentication, no
                 e-mail address), both with HTTP `401` from `POST /auth/login` (Server
-                20.0.0 and later); `4031` (`PD_ERRCODE_INVALID_SECOND_PASS` -- wrong or
+                20.0.0 and later); `4015` (`PD_ERRCODE_ALREADY_SIGNED_IN` -- the account
+                is signed in elsewhere, HTTP `401` from `POST /auth/login` and
+                `POST /auth/webauthn/complete`, Server 20.0.0 and later); `4017`
+                (`PD_ERRCODE_SIGN_IN_METHOD_OFF` -- the sign-in method is switched off on
+                the server for every account, HTTP `401` from `POST /auth/login` and HTTP
+                `400` from `POST /auth/webauthn/begin`, Server 20.0.0 and later);
+                `4031` (`PD_ERRCODE_INVALID_SECOND_PASS` -- wrong or
                 missing second password), `4032` (`PD_ERRCODE_LICENSE_LIMIT` -- the
                 licensed number of users is reached, `POST /admin/users`, Server 20.0.0 and
                 later), `4033` (`PD_ERRCODE_TOTP_READ_REQUIRED` -- a `totp` write in

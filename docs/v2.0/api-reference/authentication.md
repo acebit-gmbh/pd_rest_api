@@ -310,7 +310,7 @@ Where the begin step's `client` declared a `protocol`, the answer carries `id` a
 **Optional fields (Step 1):** `scope`, `client` (see [Client Identity](#client-identity-and-supported-clients) and [Client Protocol](#client-protocol))
 
 !!! warning "Prerequisites"
-    - The server must allow passkey sign-in: from Server 20.0.0 its **Allowed sign-in methods** policy must include *Passkeys (WebAuthn)* (`webauthn`) for the account, as it does by default; earlier servers enable WebAuthn in the server options. Where the value enforced at server scope (earlier servers: the server option) leaves it out, Step 1 answers `400` "This method of authentication is not supported..." for every user name; on Server 20.0.0 and later this answer counts towards the failed-login limit (`429`).
+    - The server must allow passkey sign-in: from Server 20.0.0 its **Allowed sign-in methods** policy must include *Passkeys (WebAuthn)* (`webauthn`) for the account, as it does by default; earlier servers enable WebAuthn in the server options. Where the value enforced at server scope (earlier servers: the server option) leaves it out, Step 1 answers `400` "This method of authentication is not supported..." for every user name; on Server 20.0.0 and later with `error.code` `4017` (see **Sign-in method switched off on the server** under [Error Responses](#error-responses)), and this answer counts towards the failed-login limit (`429`).
     - The PD user account must have `webauthn` among the methods it may use (its [`auth_modes`](users.md#auth_modes-values)), as every account type has wherever the policies allow it, and at least one passkey registered.
     - Passkey registration is handled through the native Password Depot client application (not via the REST API).
     - The `session_id` is single-use and expires after the server's configured WebAuthn timeout (default: 60 seconds).
@@ -739,11 +739,11 @@ A request of a `client`-scope session that a password sign-in opened, while the 
 }
 ```
 
-Returned when credentials are invalid (`error.code` `401`), and for the refusals below that the server answers in the same way. A sign-in with a method the account may not use -- one the server's **Allowed sign-in methods** policy does not allow for it, and so not among its [`auth_modes`](users.md#auth_modes-values) -- receives the answer the same request gets for an account the server does not know: this one for `standard` and `sspi`, `401` "The server cannot find the user account specified." for `azure` and `oidc`. A method the server does not allow at all -- left out of the **Allowed sign-in methods** value enforced at server scope (earlier servers: switched off in the server options) -- is answered `401` "This method of authentication is not supported..." for every user name, before the user name, token or identity provider is looked at. The server log names the actual reason, and so does the audit record of the refused sign-in.
+Returned when credentials are invalid (`error.code` `401`), and for the refusals below that the server answers in the same way. A sign-in with a method the account may not use -- one the server's **Allowed sign-in methods** policy does not allow for it, and so not among its [`auth_modes`](users.md#auth_modes-values) -- receives the answer the same request gets for an account the server does not know: this one for `standard` and `sspi`, `401` "The server cannot find the user account specified." for `azure` and `oidc`. A method the server does not allow at all -- left out of the **Allowed sign-in methods** value enforced at server scope (earlier servers: switched off in the server options) -- is answered `401` "This method of authentication is not supported..." for every user name, before the user name, token or identity provider is looked at; on Server 20.0.0 and later with `error.code` `4017` (see below). The server log names the actual reason, and so does the audit record of the refused sign-in.
 
 *Server 20.0.0 and later.* A disabled account receives the answer the same request gets for an account the server does not know, with every `auth` method and whatever the password: this one for `standard` and `sspi`, "The server cannot find the user account specified." for `azure` and `oidc`, "Windows authentication succeeded but no matching Password Depot user found for "..."." for `negotiate`, and "Authentication failed." on the passkey sign-in (all localized). The same answer goes to a `standard` or `sspi` sign-in to a super-administrator account, even with the right password, from an address blocked for an hour after sign-ins to the built-in administrator account from it failed as often as the server's lock-out policy (`auth.lockout.threshold`) allows, and to an `sspi` sign-in whose password Windows refuses. These refusals count towards the IP lockout (`429`), never against the account. With `standard`, `sspi`, `azure` and `oidc` a disabled super-administrator account is refused only where the lock-out policy sets a number of failed sign-ins for it, and the built-in administrator account never. The failed sign-in at which the lock-out policy disables an account, or blocks such an address, is answered as every other failed one: this `401` after a wrong password, `460` after a wrong two-factor code. None of them has a sub-code of its own. The server log and the administrators' alert name the reason, and so does the audit record of a refused sign-in, with every `auth` method and with a passkey.
 
-*Server 20.0.0 and later.* A sign-in of an account that has a session over the classic protocol (for example the Windows client) is answered `401` where the server's **Second sign-in of the same user** policy (`session.concurrent`) refuses a second session, with every `auth` method and on the passkey sign-in; with `auth: "negotiate"` and on the passkey sign-in only where a value set for a group or the user refuses it. It counts towards the IP lockout (`429`). The policy is applied once the sign-in's second factor is verified, or, where none is asked, once its credential is accepted: a sign-in answered `459` or `460`, or refused for another reason, ends none of the account's sessions, and where the policy ends the other session, that session ends only then. A sign-in the policy refuses issues no token and makes no device trusted. The policy weighs the account's sessions over the classic protocol alone, never its REST sessions (see [Sessions](#sessions)).
+*Server 20.0.0 and later.* A sign-in of an account that has a session over the classic protocol (for example the Windows client) is answered `401` with `error.code` `4015` where the server's **Second sign-in of the same user** policy (`session.concurrent`) refuses a second session, with every `auth` method and on the passkey sign-in; with `auth: "negotiate"` and on the passkey sign-in only where a value set for a group or the user refuses it. See **Signed in elsewhere** below.
 
 *Server 20.0.0 and later.* A sign-in from an address the account may not use -- one the server's **Allowed network addresses** policy does not allow for it, the account's converted IP restriction included -- receives the answer the same request gets for an account the server does not know, as a method the account may not use does (this one for `standard` and `sspi`). It counts towards the IP lockout (`429`). See [Address Restrictions](#address-restrictions).
 
@@ -785,8 +785,44 @@ Returned when the user's effective two-factor mode is `email` but the account ha
 
 *Changed in Server 20.0.0.* Earlier servers returned `error.code` `401`.
 
+---
+
+**401 -- Signed in elsewhere** *(`error.code` `4015`)*
+
+```json
+{
+  "error": {
+    "code": 4015,
+    "message": "Already logged in (from IP 192.0.2.10)."
+  }
+}
+```
+
+*Server 20.0.0 and later.* Returned when the account has a session over the classic protocol (for example the Windows client) and the server's **Second sign-in of the same user** policy (`session.concurrent`) refuses a second session, or when the account has a Server Manager session, with the message "You are already logged in to the Server Manager." -- with every `auth` method and on the passkey sign-in (`POST /auth/webauthn/complete`). With `auth: "negotiate"` and on the passkey sign-in only a value of that policy set for a group or the user applies, never the server's, and only one that refuses a second session or ends the other one; without such a value, neither kind of session refuses these sign-ins. The messages are localized by the server; the one for a session over the classic protocol names that session's address, as in the example above.
+
+It comes only after the sign-in has proven the account: once the second factor is verified, or, where none is asked, once the password, identity token, Windows sign-in or passkey was accepted. A wrong password, token or code gets its own answer, never `4015`. A sign-in answered `459` or `460`, or refused for another reason, ends none of the account's sessions; where the policy ends the other session instead, that session ends only then. A sign-in refused with `4015` issues no token and makes no device trusted. It does not count towards the IP lockout (`429`) or against the account; it is logged, alerted and recorded in the audit trail as a refused sign-in. The policy weighs the account's sessions over the classic protocol alone, never its REST sessions (see [Sessions](#sessions)).
+
+Tell the user that the account is signed in elsewhere and should be signed out there first, or that an administrator can help; do not retry automatically.
+
+---
+
+**401 or 400 -- Sign-in method switched off on the server** *(`error.code` `4017`)*
+
+```json
+{
+  "error": {
+    "code": 4017,
+    "message": "This method of authentication is not supported. Please use another one or contact the administrator of Password Depot Enterprise Server."
+  }
+}
+```
+
+*Server 20.0.0 and later.* Returned when the sign-in method is left out of the server's **Allowed sign-in methods** policy (`auth.methods.allowed`) as enforced at server scope, which no group or user value can widen, so that no account may use it: `POST /auth/login` answers `401` with `error.code` `4017` for `standard`, `sspi`, `azure`, `oidc` and `negotiate`, and `POST /auth/webauthn/begin` answers `400` with `error.code` `4017` where passkey sign-in (`webauthn`) is left out. The method is checked before the user name, password, token, identity provider or Windows sign-in is looked at, so every request with that method gets the same answer, whatever the user name: it says nothing about an account. It counts towards the IP lockout (`429`). A method that is not allowed for one account, or an address that is not allowed for it, is answered like a wrong password, with `error.code` `401` and no sub-code (see above).
+
+Offer the user the other sign-in methods your client supports, or advise contacting the administrator; do not retry automatically.
+
 !!! tip "Telling the 401 responses apart"
-    Check `HTTP status == 401`, then `body.error.code`: `401` -- the sign-in was refused: invalid credentials, or a refusal the server answers in the same way, a disabled account among them; `4012` -- the verification e-mail cannot be sent; `4013` -- no e-mail address on the account. For any other sub-code show a neutral sign-in failure, never "wrong password". The `message` is localized by the server; never match on it.
+    Check `HTTP status == 401`, then `body.error.code`: `401` -- the sign-in was refused: invalid credentials, or a refusal the server answers in the same way, a disabled account among them; `4012` -- the verification e-mail cannot be sent; `4013` -- no e-mail address on the account; `4015` -- the account is signed in elsewhere; `4017` -- the sign-in method is switched off on the server (on `POST /auth/webauthn/begin` `4017` comes with `400`). For any other sub-code show a neutral sign-in failure, never "wrong password". The `message` is localized by the server; never match on it.
 
 ---
 
@@ -807,7 +843,7 @@ Content-Type: application/json
 }
 ```
 
-Returned when the IP address has exceeded the configured number of failed login attempts within the Login Interval (Server Manager &rarr; *Options* &rarr; *Security*). The block applies to **all** endpoints, not just `/auth/login`, for the duration of the Unblock-After period. The `Retry-After` header carries the remaining lockout in seconds -- honor it and back off; retrying immediately will not shorten the lockout. Responses with `error.code` `4012` or `4013` do not count towards this limit, and neither does a `tfatoken` the server does not accept.
+Returned when the IP address has exceeded the configured number of failed login attempts within the Login Interval (Server Manager &rarr; *Options* &rarr; *Security*). The block applies to **all** endpoints, not just `/auth/login`, for the duration of the Unblock-After period. The `Retry-After` header carries the remaining lockout in seconds -- honor it and back off; retrying immediately will not shorten the lockout. Responses with `error.code` `4012`, `4013` or `4015` do not count towards this limit, and neither does a `tfatoken` the server does not accept.
 
 ---
 
