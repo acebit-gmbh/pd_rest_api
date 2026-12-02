@@ -17,6 +17,7 @@ The per-object routes (folders, entries, search and the others) stay as they are
 | [`POST /v2.0/databases/{db}/entries/{id}/editing`](#editing-hint) | Tell other users that the user is editing an entry |
 | [`GET /v2.0/databases/{db}/entries/{id}/history`](#history), and the same under `folders` | A record's history, as a list |
 | [`GET /v2.0/databases/{db}/entries/{id}/history/{item}`](#history) and [`POST /v2.0/databases/{db}/entries/{id}/history`](#history), and the same under `folders` | Old versions of a record, with their values |
+| [`POST /v2.0/databases/{db}/entries/{id}/reveal`](#reveal-a-value) | One password or other protected value of an entry, at the moment the user uses it, recorded in the audit trail |
 | [`PUT /v2.0/databases/{db}/blobs/{blob}`](#upload-a-chunk) | Upload one chunk of a document's content |
 | [`GET /v2.0/databases/{db}/blobs/{blob}`](#download-chunks) | Download the chunks of a document's content |
 | [`POST /v2.0/databases/{db}/lease`](#ask-for-a-lease) | Ask for, or renew, the lease of an offline copy of the database |
@@ -85,7 +86,7 @@ On a mobile network an answer that never arrives is the usual failure. The app d
 | Pull and manifest | A `next` is good once: the lost answer moved the pull on, so the same `next` answers `409` with the word `part expired`. A pull since a cursor starts again since the stored cursor, and a reconcile starts again from its first part. A first pull of which the app stored parts goes on by reconcile, never by a new first pull: a first pull names no records that are gone |
 | Open a database | Send it again with the same field key and `writer` id. Open a database again only after the word `no session` or a new sign-in, never for another lost answer: opening it again ends a running pull's parts |
 | Upload a chunk | Send the chunks the newest `held` did not list |
-| Fetch, history, download chunks, editing hint | Send it again |
+| Fetch, history, reveal, download chunks, editing hint | Send it again |
 
 ### No Notifications: Poll
 
@@ -143,6 +144,7 @@ Opens the database `{db}` for sync in this REST session, or opens it again with 
 | `field_key_epoch` | integer | Yes | `1` |
 | `field_key` | string | Yes | The field key: 32 random bytes the app draws for its copy of the database, as base64url without padding -- exactly 43 characters, the two spare bits of the last one zero. Values the user may read arrive sealed under it. Verify the server's certificate before you send it, keep it in memory only, and never log it |
 | `notify` | boolean | No | Accepted, with no effect over REST: nothing is notified (see [No Notifications](#no-notifications-poll)) |
+| `reveal` | boolean | No | `true`: the app takes passwords and other protected values on demand and reports each use of one with [Reveal a Value](#reveal-a-value). Declare it only where the app does both; `false` or absent declares nothing. Any other value answers `400` `malformed` |
 
 Send `field_key` once, as a member of the body's object, and write no `\u` escape anywhere in the body: the server reads the key exactly as sent. Either fault answers `400` with the word `malformed`, as does a body above 4096 bytes, a required field that is missing, a field not of its form, a `field_key_epoch` other than `1`, and one of these fields or `end` given twice; a member the route does not know is ignored. The server keeps the key in memory only and clears the request body when the request ends, whatever it answered.
 
@@ -197,13 +199,14 @@ The example is indented for reading; the server writes the answer compactly, in 
 | `shared_secrets` | object | What the server applies when a shared secret of an entry of this database is created: `approval` -- `required` where the server's policy requires approval (the server then sets approval on every shared secret created in the database), `not_required` where the policy says that approval is not required (nothing is forced, and a secret may still ask for approval), `unset` where it says nothing and the user chooses; read a word you do not know as `unset` --; `quorum`, the least number of approvals the server sets on a secret created with approval, `0` where it sets none; `approvers`, the users and groups designated to approve the database's shared secrets, as an app offers them for a new secret, at most 256, each an object with `id` -- `u:` and a user's id, or `g:` and a group's id -- and `name`, the user's full name (else the user name) or the group's name. The prefix is for display only: name each approver in `approver_ids` by its id without it (see [Recipients and Approvers](secrets.md#recipients-and-approvers)). The list leaves out the user who opened the database, who may not approve a secret of their own. A count of `approvers` is no count of approvals: each user a secret names in `approver_ids` may approve it once, and so may each member of a group named there, as [Recipients and Approvers](secrets.md#recipients-and-approvers) matches an approver. Read a `shared_secrets` that is not an object of this form as absent. Absent on a mirror server. The values hold until the database is opened again |
 | `blobs` | object | What the server serves of a document's content: `max_size`, the largest size an upload may declare, in bytes; `push`, `true` where a push may name new content and the database takes changes now; `icons`, `true` where the server serves a database icon's picture through the channel: the picture by [Download Chunks](#download-chunks) naming the icon's record, and, where `push` is `true` too, an icon's creation and a new picture by a push - a PNG of at most 32768 bytes in one chunk, at most 1024 icons in a database, a push beyond them refused `too large` with the detail `image` or `icons`; absent where it does not. Without `blobs` send no chunk request and push no reference to content; where `push` is `false` upload no chunk and push no reference to content. On a mirror server `push` is `false` and `icons` is absent |
 | `audit` | object | The database's audit settings by setting id, as booleans: `audit.log_secret_access`, `true` where an administrator asks that each use of a password or another protected value in this database be recorded; `audit.reason.delete`, `true` where an administrator asks for a reason with each deletion of an entry; `audit.reason.reveal`, `true` where an administrator asks the user's reason for each password the app shows, copies or fills. **Fail closed:** where the server cannot read a database's audit settings it answers `true` for all three. How an app uses them: where `audit.reason.reveal` is `true`, the app asks the user for a reason for each password it shows, copies or fills and reports that use with the reason; where `audit.reason.delete` is `true`, it asks for a reason with each deletion of an entry; an [offline copy](#offline-copies) reports each reveal and copy of a value where `audit.log_secret_access` applies to the record. Ignore a setting id you do not know. The values hold until the database is opened again: after an administrator changes the database's audit settings, the next request that needs the opened database answers `409` `no session`, and the app opens it again |
+| `reveal` | object | Only where the request declared `reveal` `true`: `{"on_demand": true}` or `{"on_demand": false}`. `on_demand` `true` -- where `audit.log_secret_access` is `true` and the user may keep no [offline copy](#offline-copies) of the database -- means that the entries arrive without their passwords and other protected values, which the app takes with [Reveal a Value](#reveal-a-value) when the user uses them (see [Pull Changes](#pull-changes)); `false` means that they arrive with the entries, and the app reports each use with Reveal a Value where `audit.log_secret_access` is `true`, and where `audit.reason.reveal` is `true`, with the user's reason. Read an absent or `null` `reveal` as "not served by this server": the entries then arrive as for an app that did not declare it. Read a `reveal` of another type, or an `on_demand` that is not a boolean, as `on_demand` `true`. Written after `audit` and before `offline`. The value holds until the database is opened again |
 | `offline` | object | Present where the server serves [offline copies](#offline-copies), `null` where it cannot say at the moment; absent on a server that serves none and on a mirror server. It announces the two routes of that section and `offline_since` on a push, and its members say what applies to the user on this database: `allowed`, a boolean, `true` where the user may keep a copy; `max_age`, how long a copy stays usable offline, in seconds; `unlock`, the ways a copy may be unlocked, as an array of the words `fido2-prf`, `os-protected` and `password`; `second_factor`, a boolean, `true` where a copy must be unlocked by a password and a second factor together; `sign_in`, the kind of the account -- `standard`, `windows`, `azure` or `oidc` --, by which a copy may have the Windows account as its only way in (never for `standard`); `lease`, the state of this `writer` id's copy at the server, `live` or `revoked`, absent where the server holds no copy of it. **Fail closed:** read an `offline` that is not an object, that lacks one of these members or whose member is not of its type as absent, and keep no copy. Ignore a member, and a word of `unlock`, that you do not know; a `sign_in` word you do not know reads as `standard`, and a `lease` word you do not know reads as `offline` absent |
 | `server` | string | The server's own id, `srv:` and 32 lower-case hexadecimal digits: the same text as the `server` of a lease and of the policy bundle. Written only in an answer that carries an `offline` object, and read in that form alone -- an announced `offline` without it reads as absent. A copy needs it before its first lease, to tell the servers apart whose sign-ins the device notes |
 | `root_caps` | boolean | `true`: the database's own record -- the record `root` names, which every user who opens the database receives -- says in its `access.caps` whether the user may create, move and restore folders and entries at the top of the database: `["create"]` where the user may, `[]` where not. A push that does so for a user whose record carries no `create` is rejected `not authorised`, so offer those commands only where the record carries `create`. Written after `server`, where the answer carries it, and before `mirror` and `release_secret`. Where `root_caps` is absent or not `true`, an empty `caps` on that record says nothing about the top: offer the commands and let the server judge the push |
 | `mirror` | object | Only on a [mirror server](mirror.md), in every answer: `principal`, the primary server's address for clients as the mirror's settings name it -- a text for display, or `null` where they name none --, and `as_of`, an integer, the time in milliseconds since 1970-01-01 UTC at which the mirror last knew its copy of the database to equal the primary server's. For information: what shapes the app is `writable`, `false` on a mirror; the app may show `principal` and `as_of` in its read-only view and acts on nothing else of it. Read a `mirror` that is not an object, a `principal` that is neither a string nor `null`, and an `as_of` that is not an integer from 0 to 2^53 - 1 as absent; an offline copy keeps none of it. Absent on a server that takes changes |
 | `release_secret` | null | Reserved; always `null` |
 
-**Features added later** are announced by a member of this answer: where the member is absent or `null`, the app offers nothing of that feature and sends none of its requests. `recycle_bin` and `blobs` are such members. A member shapes what an app offers, never what the server allows: the server judges every request as ever.
+**Features added later** are announced by a member of this answer: where the member is absent or `null`, the app offers nothing of that feature and sends none of its requests. `recycle_bin`, `blobs` and `reveal` are such members. A member shapes what an app offers, never what the server allows: the server judges every request as ever.
 
 ### Close a Database
 
@@ -217,7 +220,7 @@ Without `field_key`. Closes the database in this REST session -- its field key w
 
 | Status | Word | When |
 |--------|------|------|
-| `400` | `malformed` | The body, the key, `field_key_epoch` or `writer` as above; `end` with a `field_key` |
+| `400` | `malformed` | The body, the key, `field_key_epoch`, `writer` or `reveal` as above; `end` with a `field_key` |
 | `404` | `not found` | The [database gate](#the-database-gate) |
 | `409` | `writer of another principal` | The `writer` id was first used on this database by another user |
 | `409` | `in use by an older client` | An older client that does not use the channel holds the database open; try again later |
@@ -295,7 +298,9 @@ The completing part has `"complete": true`, no `next`, and `cursor`, with `acces
 
 `reconcile` is an answer, not an error: read the [manifest](#read-the-manifest). A pull in parts can end so as well, at a later part, where the user's access or the store changed since its first part; drop nothing you stored from the earlier parts. A cursor of another database answers `409` with the word `cursor of another database`: drop the cursor and reconcile.
 
-**A database that records each use of a password.** Where the answer of [Open a Database](#open-a-database) carries `audit.log_secret_access` `true`, every entry the user may read or edit arrives at the level `use`, without its password and its other protected values: its `access.level` is `use`, its `caps`, `own_permissions` and `until` are as they are, and the body's `redacted` names the values left out, as for any entry at `use`. The same holds in the [manifest](#read-the-manifest), in [Fetch Records](#fetch-records) and in a push's answer. The entry's [history](#history) and its [documents](#download-chunks) answer `missing`, as for any entry at `use`. Show such an entry as one at `use`: no password and no edit. A push that changes a group of it without the values left out of that group is rejected `incomplete` and changes nothing. Folders and the database's other records arrive as before. To show one entry's password, read the entry with [Get Entry](entries.md#get-entry), `GET /v2.0/databases/{db}/entries/{id}`: it answers the entry with its password and records the read.
+**A database that records each use of a password.** Where the answer of [Open a Database](#open-a-database) carries `audit.log_secret_access` `true` and the app did not declare `reveal`, every entry the user may read or edit arrives at the level `use`, without its password and its other protected values: its `access.level` is `use`, its `caps`, `own_permissions` and `until` are as they are, and the body's `redacted` names the values left out, as for any entry at `use`. The same holds in the [manifest](#read-the-manifest), in [Fetch Records](#fetch-records) and in a push's answer. The entry's [history](#history) and its [documents](#download-chunks) answer `missing`, as for any entry at `use`. Show such an entry as one at `use`: no password and no edit. A push that changes a group of it without the values left out of that group is rejected `incomplete` and changes nothing. Folders and the database's other records arrive as before. To show one entry's password, read the entry with [Get Entry](entries.md#get-entry), `GET /v2.0/databases/{db}/entries/{id}`: it answers the entry with its password and records the read. An app that declares `reveal` when it opens the database receives these entries at their own level instead: with their values where the answer's `reveal.on_demand` is `false`, and without them where it is `true`, taking each value with [Reveal a Value](#reveal-a-value) at the moment of use.
+
+**Values on demand.** Where the answer of [Open a Database](#open-a-database) carries `reveal` with `on_demand` `true`, every entry the user may read or edit arrives at its own level, but without its passwords and other protected values: the body's `redacted` names each value left out, by its group and member, and the group keeps its `vid`. The same holds in [Fetch Records](#fetch-records) and in a push's answer. When the user shows, copies or fills such a value, take it with [Reveal a Value](#reveal-a-value), use it, and never store it. To change a group with a value left out, reveal each value the change keeps first, then push the whole group: a push of the group without a value left out is rejected `incomplete` and changes nothing.
 
 ### Errors
 
@@ -574,7 +579,7 @@ Drop the history items you hold of that record, and show none; its visibility st
 
 ### History Items
 
-`GET .../history/{item}` answers one item; `POST .../history` with `{"items": ["<item id>", ...]}` -- 1 to 1000 ids, each at most once -- several. The answer is the same:
+`GET .../history/{item}` answers one item; `POST .../history` with `{"items": ["<item id>", ...]}` -- 1 to 1000 ids, each at most once -- several, and carries `reason` where the app asked the user for one (below). The answer is the same:
 
 ```json
 {
@@ -591,12 +596,84 @@ Drop the history items you hold of that record, and show none; its visibility st
 - `items[].body`: the old version, its values sealed under the field key as a pull delivers a record at `read`. A value the user could not read in the record's current version, and a folder the user cannot see, are left out and named in the body's `redacted`.
 - `missing`: an item the record's list does not hold, or whose values cannot be delivered. `later`: the ids the answer did not reach within its 4 MiB.
 - For a record whose history the user may not read, the `missing` form of the list above, whatever items the request names.
-- A request that delivers at least one item is recorded in the audit trail, naming the record and the number of items -- never a value. Where the database's `audit.log_secret_access` is `true`, a request that delivers old versions of an entry is also recorded as a use of the entry, and the alerts the server keeps for an accessed entry are raised.
-- The answer comes only once these records are written. Where the server cannot write them, it answers `503` `not served` and delivers nothing of the items: send the request again at the backoff.
+- `reason`: the user's reason for viewing old versions, 1 to 512 printable characters. Where `audit.reason.reveal` is `true` and the app declared `reveal` when it opened the database, a request without it answers `403` with the word `reason required`: ask the user, then send the request again with `reason` by `POST .../history`. `GET .../history/{item}` carries no body, so under that setting it answers such an app `403` `reason required` every time. An app that did not declare `reveal` is asked no reason.
+- A request that delivers at least one item is recorded in the audit trail, naming the record, the number of items and the `reason` where the request carries one -- never a value. Where the database's `audit.log_secret_access` is `true`, a request that delivers old versions of an entry is also recorded as a use of the entry, with the `reason` where given, and the alerts the server keeps for an accessed entry are raised. Where it is `false` but `audit.reason.reveal` is `true` and the app declared `reveal`, such a request is recorded as a use of the entry with the reason given, and no alert is raised.
+- The answer comes only once these records are written, all of them or none. Where the server cannot write them, it answers `503` `not served` and delivers nothing of the items: send the request again at the backoff.
 
 ### Errors
 
-`400` `malformed` (a `record` in the body that names another record, a `from` or an item id that is not an id, `items` empty, above 1000 or with an id twice), `404` `not found` (the gate), `409` `no session`, `409` `part expired`, `429` `rate limited` (more than 20 history requests in 10 seconds in the REST session; `Retry-After` and `error.retry_after`), `503` `not served` (also where the record's history cannot be read, or where the server cannot record a request for history items in its audit trail), `503` `busy`.
+`400` `malformed` (a `record` in the body that names another record, a `from` or an item id that is not an id, `items` empty, above 1000 or with an id twice, a `reason` that is empty, longer than 512 characters or given twice), `403` `reason required` (above), `404` `not found` (the gate), `409` `no session`, `409` `part expired`, `429` `rate limited` (more than 20 history requests in 10 seconds in the REST session; `Retry-After` and `error.retry_after`), `503` `not served` (also where the record's history cannot be read, or where the server cannot record a request for history items in its audit trail), `503` `busy`.
+
+---
+
+## Reveal a Value
+
+```
+POST /v2.0/databases/{db}/entries/{id}/reveal
+```
+
+Answers one password or other protected value of the entry `{id}` at the moment the user uses it -- shows it, copies it or fills it -- and records that use in the server's audit trail. Send it only where the answer of [Open a Database](#open-a-database) carries `reveal`. One value per request. A mirror server answers it too and records the use in its own audit trail.
+
+### Request Body
+
+`Content-Type: application/json`, at most 4096 bytes.
+
+```json
+{
+  "field": ["credential", "pass"],
+  "vid": "<the group's vid, 22 characters of base64url>",
+  "event": "reveal",
+  "channel": "show",
+  "reason": "Router reset for the branch office"
+}
+```
+
+| Field | Type | Required | Description |
+|-------|------|:--------:|-------------|
+| `field` | array | Yes | The value's group and member, as the body's `redacted` names it: two strings of 1 to 128 printable ASCII characters |
+| `vid` | string | Yes | The `vid` of the value's group in the entry the app holds: 16 bytes in base64url, 22 characters |
+| `event` | string | Yes | `reveal` (shown, typed or filled) or `copy` (copied to the clipboard) |
+| `channel` | string | Yes | How: for `reveal` one of `show`, `auto_type`, `browser`, `internal_browser` and `mobile_autofill`; for `copy` `clipboard` |
+| `reason` | string | No | The user's reason, where the app asked for one: 1 to 512 printable characters. Required where `audit.reason.reveal` is `true` |
+| `entry` | string | No | The entry's id; another id than `{id}` answers `400` `malformed` |
+
+A member the route does not know is ignored; a member given twice answers `400` `malformed`.
+
+### Response
+
+`200 OK`:
+
+```json
+{
+  "entry": "6f1c3a2e-0d4b-4c7a-9e21-3b5f7a1c9d02",
+  "field": ["credential", "pass"],
+  "vid": "<the vid of the version answered>",
+  "value": "<the value, sealed under the field key>"
+}
+```
+
+`value` is that member of the entry's current version, sealed under the field key as a pull delivers a value at `read`: open it as a delivered value. Each answer is sealed afresh, so two answers for the same value differ in their bytes. Keep the value in memory only, use it, and never store it. `vid` names the version answered.
+
+Where `on_demand` is `true`, a `vid` other than the current version's answers `409` `stale`. Where it is `false`, the app holds the value already: the server reads `vid` by its form alone and answers the current version.
+
+### The Audit Trail
+
+Where the database's `audit.log_secret_access` is `true`, the use is recorded in the audit trail as a use of the entry -- the user, the entry, the value's group and member, its `vid`, the `event`, the `channel`, the reason where given and the connection, never the value -- and the alerts the server keeps for an accessed entry are raised; a request refused with `not visible`, `reason required` or `stale` is recorded as a refused access. Where `audit.log_secret_access` is `false` but `audit.reason.reveal` is `true`, the use is recorded with its reason. The answer comes only once the record is written: where the server cannot write it, it answers `503` `not served` and no value.
+
+### Errors
+
+| Status | Word | When |
+|--------|------|------|
+| `400` | `malformed` | The body or a member is not of its form |
+| `403` | `reason required` | `audit.reason.reveal` is `true` and the request carries no `reason`: ask the user for one, then send the request again with it |
+| `404` | `not found` | The [database gate](#the-database-gate) |
+| `404` | `not visible` | The entry does not exist, the user may not read it, or the version holds no protected value in that member -- one answer for every cause: pull |
+| `409` | `no session` | The database is not opened in this REST session |
+| `409` | `stale` | The entry changed since the app's last pull: pull since the stored cursor, then send the request again once with the new `vid` |
+| `413` | | A body above 4096 bytes, refused before it is read, without `word` |
+| `429` | `rate limited` | More than 30 reveals in 10 seconds in the REST session; `Retry-After` and `error.retry_after` |
+| `503` | `not served` | The database cannot be served at the moment, or the use could not be recorded: no value is answered; back off |
+| `503` | `busy` | The server does not take requests at the moment, or the request waited out its turn |
 
 ---
 
@@ -953,22 +1030,24 @@ A refused channel request answers the published [error object](overview.md#error
 | `offline not allowed` | `403` | The user may keep no offline copy of this database | Report what the copy holds, tell the user, remove the copy |
 | `second factor required` | `403` | A second factor is required for an offline copy and no stated way holds one | Ask the user for a second factor and state the ways again |
 | `unlock method not allowed` | `403` | A stated way to unlock an offline copy is not allowed for this user | Ask the user for an allowed way and state the ways again |
+| `reason required` | `403` | A reveal, or a request for history items of an app that declared `reveal`, without the reason the database asks for | Ask the user for a reason, then send the request again with it |
 | `read only mirror` | `403` | An editing hint on a [mirror server](mirror.md#the-client-channel-on-a-mirror-server), where the database is read-only; `error.principal` names the primary server's address for clients | Nothing: the database takes no changes there |
 | `not found` | `404` | The [database gate](#the-database-gate) | Open the database again at the backoff; see Access lost |
-| `not visible` | `404` | An editing hint for an entry the user may not see | Nothing |
+| `not visible` | `404` | An editing hint for an entry the user may not see; a reveal of a value the user may not read or that does not exist | Nothing; after a reveal, pull |
 | `no session` | `409` | The database is not opened in this REST session, or an administrator changed the audit settings it was opened with | Open it, then send the request again |
 | `writer not declared` | `409` | A push's `writer` is not the one the database was opened with | Open the database with that `writer` id, then push again |
 | `writer of another principal` | `409` | The `writer` id was first used on this database by another user | Draw a new `writer` id and open the database again |
 | `in use by an older client` | `409` | An older client holds the database open | Backoff |
 | `too many sessions` | `409` | 64 databases are opened in this REST session | Close one first |
 | `cursor of another database` | `409` | The cursor belongs to another database | Drop the cursor; reconcile |
+| `stale` | `409` | A reveal names another version of the entry than its current one | Pull since the stored cursor, then reveal again once |
 | `part expired` | `409` | A `next` or a history `from` the server does not hold | Pull again since the stored cursor, reconcile from the start, or list the history again without `from` |
 | `too large` | `413` | A push or an upload above its bound | Nothing for that request: several batches go as several pushes |
 | `quota` | `429` | An upload past the user's quota | Push complete content first; then after `retry_after` |
 | `rate limited` | `429` | A rate bound, or too many requests of the REST session waiting | After `retry_after` |
 | `failed` | `500` | A failure on the server | Backoff |
 | `not in this version` | `501` | A request this server does not serve | Hide the feature (below) |
-| `not served` | `503` | The database or its history cannot be served at the moment -- a database also while the server converts its permissions, and on a mirror server where it holds no copy it can serve now --, a request for history items cannot be recorded in the audit trail, the server's disk for uploads is nearly full, an upload on a mirror server, or no lease can be issued now | Backoff |
+| `not served` | `503` | The database or its history cannot be served at the moment -- a database also while the server converts its permissions, and on a mirror server where it holds no copy it can serve now --, a request for history items or a reveal cannot be recorded in the audit trail, the server's disk for uploads is nearly full, an upload on a mirror server, or no lease can be issued now | Backoff |
 | `busy` | `503` | The server does not take requests at the moment, a heavy task holds the database, the request waited out its turn, or a mirror server brings its copy of the database up to date from the primary server | Backoff |
 | `renew at the principal` | `503` | A lease or a report of an offline copy sent to a [mirror server](mirror.md#the-client-channel-on-a-mirror-server) | Keep the copy; renew its lease and report at the primary server |
 
@@ -1004,10 +1083,11 @@ On a channel request the app knows, `501` with the word `not in this version` me
 | A fetch, history items | At most 1000 ids |
 | Open databases | At most 64 per REST session |
 | REST sessions | At most 32 per account (see [Sessions](authentication.md#sessions)) |
-| A request body | A push at most 16 MiB, an uploaded chunk at most 1 048 628 bytes, a report of an offline copy at most 256 KiB, a lease request at most 4096 bytes, every other channel route at most 1 MB -- above it `413` before the body is read, without `word`; the body of [Open a Database](#open-a-database) at most 4096 bytes (`400` `malformed`) |
+| A request body | A push at most 16 MiB, an uploaded chunk at most 1 048 628 bytes, a report of an offline copy at most 256 KiB, a lease request at most 4096 bytes, a reveal at most 4096 bytes, every other channel route at most 1 MB -- above it `413` before the body is read, without `word`; the body of [Open a Database](#open-a-database) at most 4096 bytes (`400` `malformed`) |
 | Waiting for the turn | At most 10 seconds (`503` `busy`); at most 4 requests waiting (`429` `rate limited`, `retry_after` `1`) |
 | Editing hints | 20 per 10 seconds per REST session; renewed every 60 seconds, lapsing after 180 seconds |
 | History | 20 list and item requests together per 10 seconds per REST session |
+| Reveals | 30 per 10 seconds per REST session |
 | Chunks | 64 uploads and downloads together per second per REST session; a frame 52 to 1 048 628 bytes; a chunk size 64 KiB to 1 MiB; a content at most 64 MiB; at most 1 MiB of frames per download |
 | Uploads | Per user, 128 MiB in at most 256 uploads on a database and 256 MiB on the server, each counted at its declared size and at least one chunk; an upload lives 24 hours after its last chunk and at most 72 hours after its first |
 | A database's size | At most 4 GiB, its documents included |

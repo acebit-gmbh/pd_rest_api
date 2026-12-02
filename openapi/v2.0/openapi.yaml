@@ -5781,8 +5781,11 @@ paths:
       description: |
         Server 20.0.0 and later. The history items the body names, 1 to 1000
         ids, each at most once, their values sealed under the field key; the
-        answer of `GET .../history/{item}` for several items. See Client
-        Channel in the API reference.
+        answer of `GET .../history/{item}` for several items. Where
+        `audit.reason.reveal` is `true`, an app that declared `reveal` when
+        it opened the database sends the user's `reason`; without it the
+        request answers `403` `reason required`. See Client Channel in the
+        API reference.
       requestBody:
         required: true
         content:
@@ -5826,7 +5829,10 @@ paths:
       summary: One old version of a record, with its values
       description: |
         Server 20.0.0 and later. One history item, as `POST .../history`
-        answers it. See Client Channel in the API reference.
+        answers it. It carries no reason: where `audit.reason.reveal` is
+        `true`, an app that declared `reveal` when it opened the database is
+        answered `403` `reason required` and uses `POST .../history` with
+        `reason`. See Client Channel in the API reference.
       responses:
         "200":
           $ref: "#/components/responses/ChannelHistoryShown"
@@ -5842,6 +5848,63 @@ paths:
           $ref: "#/components/responses/MethodNotAllowed"
         "409":
           $ref: "#/components/responses/ChannelConflict"
+        "429":
+          $ref: "#/components/responses/ChannelTooManyRequests"
+        "500":
+          $ref: "#/components/responses/ChannelFailed"
+        "503":
+          $ref: "#/components/responses/ChannelUnavailable"
+
+  /databases/{db}/entries/{entry_id}/reveal:
+    parameters:
+      - $ref: "#/components/parameters/ClientIdentityHeader"
+      - $ref: "#/components/parameters/DatabaseIdPath"
+      - $ref: "#/components/parameters/EntryIdPath"
+    post:
+      operationId: channelRevealValue
+      tags:
+        - Client Channel
+      summary: One protected value of an entry at the moment of use, recorded
+      description: |
+        Server 20.0.0 and later. Answers one password or other protected
+        value of the entry, sealed under the field key, and records the use
+        in the audit trail before it answers: where the server cannot record
+        it, `503` `not served` and no value. Send it only where the answer
+        of `POST .../session` carries `reveal`. A `reason` is required where
+        `audit.reason.reveal` is `true` (`403` `reason required`); under
+        `on_demand` a `vid` other than the current version's answers `409`
+        `stale`. An entry that does not exist, one the user may not read
+        and a member that holds no protected value answer `404`
+        `not visible` alike. At most 4096 bytes of body and 30 requests per
+        10 seconds per REST session (`429` `rate limited`). See Client
+        Channel in the API reference.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChannelRevealRequest"
+      responses:
+        "200":
+          description: The value
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChannelReveal"
+        "400":
+          $ref: "#/components/responses/ChannelBadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ChannelForbidden"
+        "404":
+          $ref: "#/components/responses/ChannelNotFound"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+        "409":
+          $ref: "#/components/responses/ChannelConflict"
+        "413":
+          $ref: "#/components/responses/ChannelPayloadTooLarge"
         "429":
           $ref: "#/components/responses/ChannelTooManyRequests"
         "500":
@@ -6848,7 +6911,9 @@ components:
         `not permitted`: a session of the admin scope, whether it declared
         a protocol or not; `not authorised`: an upload of a user who may
         change nothing in the database; `read only mirror`: an editing
-        hint on a mirror server, with `error.principal`. Without `word`: a
+        hint on a mirror server, with `error.principal`; `reason required`:
+        a reveal, or a request for history items of an app that declared
+        `reveal`, without the reason the database asks for. Without `word`: a
         request other than a `GET` on a mirror server, before the token,
         except the routes of the client channel, a step of a sign-in and
         the logout; every request on a server that hands over to its mirror
@@ -6869,7 +6934,8 @@ components:
         `error.word` `not found`: the database does not exist, or the user
         may not open it -- one answer for every cause; the database is closed
         in the REST session. `not visible`: an editing hint for an entry the
-        user may not see. A `404` without `word` is a route this server does
+        user may not see, or a reveal of a value the user may not read or
+        that does not exist. A `404` without `word` is a route this server does
         not know: hide the feature.
       content:
         application/json:
@@ -6886,7 +6952,9 @@ components:
         `error.word` `no session` (open the database first),
         `writer not declared`, `writer of another principal`,
         `in use by an older client`, `too many sessions`,
-        `cursor of another database` or `part expired`.
+        `cursor of another database`, `part expired` or `stale` (a reveal
+        names another version than the entry's current one: pull, then
+        reveal again once).
       content:
         application/json:
           schema:
@@ -6902,8 +6970,9 @@ components:
         `error.word` `too large`: a push of more than 64 batches, an
         upload above `blobs.max_size` or one whose `size` would take the
         database past 4 GiB, its documents included. A body above its
-        bound -- a push 16 MiB, a chunk 1 048 628 bytes, every other
-        channel route 1 MB -- is refused before it is read, without `word`,
+        bound -- a push 16 MiB, a chunk 1 048 628 bytes, a reveal 4096
+        bytes, every other channel route 1 MB -- is refused before it is
+        read, without `word`,
         labelled `text/html`.
       content:
         application/json:
@@ -6945,7 +7014,8 @@ components:
     ChannelUnavailable:
       description: |
         `error.word` `not served` (the database or its history cannot be
-        served at the moment, the server's disk for uploads is nearly full,
+        served at the moment, a request for history items or a reveal cannot
+        be recorded in the audit trail, the server's disk for uploads is nearly full,
         no lease of an offline copy can be issued now, or, on a mirror
         server, an upload or a database of which it holds no copy it can
         serve now), `busy` (the server does not take requests at the
@@ -11560,6 +11630,12 @@ components:
         notify:
           type: boolean
           description: Accepted, with no effect over REST
+        reveal:
+          type: boolean
+          description: |
+            `true`: the app takes protected values on demand and reports each
+            use with `POST .../entries/{id}/reveal`; `false` or absent
+            declares nothing. Any other value answers `400` `malformed`
         end:
           type: boolean
           enum: [true]
@@ -11685,6 +11761,20 @@ components:
               type: boolean
           additionalProperties:
             type: boolean
+        reveal:
+          type: object
+          description: |
+            Only where the request declared `reveal` `true`. `on_demand`
+            `true`: the entries arrive without their protected values, which
+            `redacted` names and the app takes with
+            `POST .../entries/{id}/reveal`; `false`: they arrive with the
+            entries, and the app reports each use with that route where the
+            database records uses or asks a reason. Read an absent or `null`
+            `reveal` as not served, and one of another type, or an
+            `on_demand` that is not a boolean, as `on_demand` `true`
+          properties:
+            on_demand:
+              type: boolean
         offline:
           type: object
           nullable: true
@@ -12036,6 +12126,59 @@ components:
       type: object
       description: "`{}`"
 
+    ChannelRevealRequest:
+      type: object
+      required: [field, vid, event, channel]
+      properties:
+        field:
+          type: array
+          minItems: 2
+          maxItems: 2
+          description: The value's group and member, as `redacted` names it
+          items:
+            type: string
+            minLength: 1
+            maxLength: 128
+        vid:
+          type: string
+          pattern: "^[A-Za-z0-9_-]{22}$"
+          description: The `vid` of the value's group in the entry the app holds, 16 bytes in base64url
+        event:
+          type: string
+          enum: [reveal, copy]
+        channel:
+          type: string
+          enum: [show, auto_type, browser, internal_browser, mobile_autofill, clipboard]
+          description: "`clipboard` for `copy`; one of the others for `reveal`"
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 512
+          description: The user's reason; required where `audit.reason.reveal` is `true`
+        entry:
+          type: string
+          format: uuid
+          description: Optional; the entry of the path
+
+    ChannelReveal:
+      type: object
+      properties:
+        entry:
+          type: string
+          format: uuid
+        field:
+          type: array
+          items:
+            type: string
+        vid:
+          type: string
+          description: The `vid` of the version answered
+        value:
+          description: |
+            The member of the entry's current version, sealed under the
+            field key as a pull delivers a value at `read`; sealed afresh in
+            every answer. Keep it in memory only and never store it
+
     ChannelHistoryList:
       type: object
       properties:
@@ -12119,6 +12262,14 @@ components:
           type: string
           format: uuid
           description: Optional; the record of the path
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 512
+          description: |
+            The user's reason for viewing old versions; required where
+            `audit.reason.reveal` is `true` and the app declared `reveal`
+            when it opened the database
 
     ChannelHistoryShow:
       type: object
