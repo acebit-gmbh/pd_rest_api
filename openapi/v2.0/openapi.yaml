@@ -11664,13 +11664,22 @@ components:
         audit:
           type: object
           description: |
-            The database's audit settings by setting id, as booleans; for
-            information only. Where the server cannot read a database's audit
-            settings it answers `true` for both
+            The database's audit settings by setting id, as booleans (see
+            Open a Database in the client channel's description): where
+            `audit.reason.reveal` is `true`, the app asks the user for a
+            reason for each password it shows, copies or fills; where
+            `audit.reason.delete` is `true`, for each deletion of an entry.
+            Where the server cannot read a database's audit settings it
+            answers `true` for all three. Ignore a setting id you do not
+            know. After an administrator changes the database's audit
+            settings, the next request that needs the opened database
+            answers `409` `no session`.
           properties:
             audit.log_secret_access:
               type: boolean
             audit.reason.delete:
+              type: boolean
+            audit.reason.reveal:
               type: boolean
           additionalProperties:
             type: boolean
