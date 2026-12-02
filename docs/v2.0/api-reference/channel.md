@@ -295,6 +295,8 @@ The completing part has `"complete": true`, no `next`, and `cursor`, with `acces
 
 `reconcile` is an answer, not an error: read the [manifest](#read-the-manifest). A pull in parts can end so as well, at a later part, where the user's access or the store changed since its first part; drop nothing you stored from the earlier parts. A cursor of another database answers `409` with the word `cursor of another database`: drop the cursor and reconcile.
 
+**A database that records each use of a password.** Where the answer of [Open a Database](#open-a-database) carries `audit.log_secret_access` `true`, every entry the user may read or edit arrives at the level `use`, without its password and its other protected values: its `access.level` is `use`, its `caps`, `own_permissions` and `until` are as they are, and the body's `redacted` names the values left out, as for any entry at `use`. The same holds in the [manifest](#read-the-manifest), in [Fetch Records](#fetch-records) and in a push's answer. The entry's [history](#history) and its [documents](#download-chunks) answer `missing`, as for any entry at `use`. Show such an entry as one at `use`: no password and no edit. A push that changes a group of it without the values left out of that group is rejected `incomplete` and changes nothing. Folders and the database's other records arrive as before. To show one entry's password, read the entry with [Get Entry](entries.md#get-entry), `GET /v2.0/databases/{db}/entries/{id}`: it answers the entry with its password and records the read.
+
 ### Errors
 
 `400` `malformed`, `404` `not found`, `409` `no session`, `409` `part expired`, `409` `cursor of another database`, `503` `not served`, `503` `busy`; see [Words](#words).
