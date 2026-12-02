@@ -8199,7 +8199,7 @@ components:
           $ref: "#/components/schemas/DatabaseIconRef"
         importance:
           type: string
-          description: Importance level ("low", "normal" or "high"), the same level the Windows, macOS, iOS and Android clients show; any other string is stored as "normal"
+          description: Importance level ("low", "normal" or "high", in any letter case on a write), the same level the Windows, macOS, iOS and Android clients show; a write of any other string answers `400` and changes nothing, `""` and `null` leave the stored level (a new folder is "normal")
         category:
           type: string
           description: |
@@ -8288,7 +8288,12 @@ components:
         representation of an entry of every type but `encrypted_file`
         carries `custom_fields`; on the other types it lists the custom
         fields the entry holds besides its type's values, read-only there
-        (sent back as `getEntry` returned it, it changes nothing).
+        (sent back as `getEntry` returned it, it changes nothing). In a
+        create or update body the sub-object must be a JSON object (`400`
+        "Field "<type>" must be an object." otherwise; a member named
+        `password` or `custom` is ignored), and an integer member takes a
+        whole number that fits it (`400` "Field "<member>" must be a whole
+        number." otherwise).
       properties:
         type:
           type: string
@@ -8310,6 +8315,13 @@ components:
           description: |
             Entry kind (discriminator), accepted in create/update bodies.
             encrypted_file and certificate require Server 20.0.0 or later.
+            On `updateEntry` (Server 20.0.0 and later) a type other than the
+            entry's own changes it: the values of the old type that the
+            documentation of Update Entry lists and the entry's own custom
+            fields stay as custom fields of the entry (read-only on a type
+            other than `password` and `custom`; changing the type back does
+            not move them into the type's values), and a change into
+            `encrypted_file` answers `400` while the entry holds any value.
         id:
           type: string
           format: uuid
@@ -8385,7 +8397,7 @@ components:
           $ref: "#/components/schemas/DatabaseIconRef"
         importance:
           type: string
-          description: Importance level ("low", "normal" or "high"), the same level the Windows, macOS, iOS and Android clients show; any other string is stored as "normal"
+          description: Importance level ("low", "normal" or "high", in any letter case on a write), the same level the Windows, macOS, iOS and Android clients show; a write of any other string answers `400` and changes nothing, `""` and `null` leave the stored level (a new entry is "normal")
         category:
           type: string
           description: |
@@ -8559,10 +8571,12 @@ components:
           description: |
             A calendar day, answered as midnight UTC of that day
             (`2025-01-15T00:00:00.000Z`); read its date part in UTC. A write
-            takes the date part as written, in its own offset; `null` clears
-            the date, and so does a string that is not an ISO 8601 date. A
-            stored value that names no date is answered `null`, and a `null`
-            sent back keeps it; `""` clears it.
+            takes the date part as written, in its own offset; `null` and
+            `""` clear the date. Any other value that is not an ISO 8601 date
+            answers `400` ("Field license.purchase_date must have ISO-8601
+            format.") and leaves the stored date as it is. A stored value
+            that names no date is answered `null`, and a `null` sent back
+            keeps it; `""` clears it.
         order_number:
           type: string
         reg_email:
@@ -8792,6 +8806,7 @@ components:
           type: string
         port:
           type: integer
+          description: A whole number; another number answers `400`
         protocol:
           type: string
           description: Connection protocol (ssh, telnet, rlogin, ...)

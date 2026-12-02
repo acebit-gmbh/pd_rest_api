@@ -24,7 +24,7 @@ Returned by list/children endpoints and create/update responses.
 | `name` | string | Yes | Folder name |
 | `icon` | string | No | File name of a standard icon, always `ico0.svg` to `ico134.svg`, served at [`/file/{icon}`](overview.md#entry-icons): the standard icon selected by `image_index`, otherwise the standard folder icon `ico3.svg`. When `database_icon` is set, this is `ico3.svg` and serves as the fallback. *Changed in Server 20.0.0:* earlier servers returned `ico3.svg` whatever `image_index` said, or `<image_name>.ico` for some custom icons. |
 | `database_icon` | object or null | No | The [database icon](icons.md) the folder uses: `{"id", "name", "version"}` of an icon in the folder's own database, or `null` when the folder uses a standard icon or its custom icon no longer exists. It carries no image data - fetch the image with [List Icons](icons.md#list-icons) or [Get Icon](icons.md#get-icon) and cache it by `version`. Absent on servers older than 20.0.0: treat a missing field as "not supported". |
-| `importance` | string | Yes | Importance level: `"low"`, `"normal"`, or `"high"` -- the same level the Windows, macOS, iOS and Android clients show (default: `"normal"`) |
+| `importance` | string | Yes | Importance level: `"low"`, `"normal"`, or `"high"` -- the same level the Windows, macOS, iOS and Android clients show (default: `"normal"`). A write of any other string answers `400` with nothing written; `""` and `null` leave the stored level as it is (*Server 20.0.0 and later*) |
 | `category` | string | Yes | Category label. *Server 20.0.0 and later:* saving a folder with a category the database's [category list](databases.md#list-categories) does not hold adds it there -- see [How a Category Is Created](databases.md#how-a-category-is-created) |
 | `tags` | string | Yes | Tags (comma-separated) |
 | `has_second_pass` | boolean | No | Whether the folder is protected by a second password |
@@ -354,7 +354,7 @@ Creates a new folder within a database. Use the `parent` query parameter to plac
 | Field | Type | Required | Description |
 |-------|------|:--------:|-------------|
 | `name` | string | Yes | Folder name |
-| `importance` | string | No | `"low"`, `"normal"`, or `"high"` -- the same level the Windows, macOS, iOS and Android clients show. Any other string is stored as `"normal"` (default: `"normal"`) |
+| `importance` | string | No | `"low"`, `"normal"`, or `"high"` in any letter case -- the same level the Windows, macOS, iOS and Android clients show. Any other string answers `400` "Unknown value for "importance": "urgent". Valid values: low, normal, high." (with the string sent), and nothing is created; `""` and `null` give the default (default: `"normal"`) |
 | `category` | string | No | Category label. *Server 20.0.0 and later:* a value the database's [category list](databases.md#list-categories) does not already hold is added to that list -- see [How a Category Is Created](databases.md#how-a-category-is-created) |
 | `tags` | string | No | Tags (comma-separated) |
 | `comments` | string | No | Folder comments/notes |

@@ -21,12 +21,14 @@ Server 20.0.0 keeps the v2.0 routes and fields listed under Server 19.x and make
 - REST clients declare their platform through `X-PD-Client` or login/WebAuthn-begin JSON; the server's **Allowed client platforms** policy applies at login, on OIDC discovery and on token requests, with `403` / `4036` when Android is not allowed; a client that declares no platform, including a long-lived API token sent without `X-PD-Client`, is checked as `web`
 - request bodies must be valid JSON; send `{}` when a request has no body fields
 - every request body must carry a `Content-Length`: a body sent with `Transfer-Encoding: chunked` answers `411 Length Required`
-- a `type` change in `PATCH .../entries/{id}` into `password` or `custom` keeps the old type's values as custom fields; a change into another type starts the new type's values empty (between `password` and `custom` the custom fields stay)
+- a `type` change in `PATCH .../entries/{id}` keeps the old type's values that the documentation of Update Entry lists and the entry's own custom fields as custom fields of the entry, in every direction, and starts the new type's own values empty (between `password` and `custom` the custom fields stay); a change into `encrypted_file` answers `400` while the entry holds any value
+- an entry's type sub-object that is not a JSON object, and a number that must be a whole number but is not one, answer `400` naming the field; a member named `password` or `custom` is ignored
+- `license.purchase_date` and `identity.birth_date` answer `400` for a value that is not an ISO 8601 date, and the stored date stays; `""` still clears it
 - `credit_card.card` knows `other`; a write of `credit_card.card`, `putty.protocol` or `teamviewer.mode` answers `400` for a word it does not know, and `""` leaves the stored value as it is
 - a link must point to an entry that exists: `POST .../entries` with `is_link: true`, and a `PATCH` that makes an entry a link or changes the `linked_item` of a link, answer `400` for a `linked_item` that is empty or names no entry of the database or an entry in the recycle bin
 - a group name with one of the characters `\` `/` `:` `*` `?` `"` `<` `>` `|` answers `400` on `POST` and `PATCH /admin/groups`
 - the name of a `password_depot` account with one of those characters answers `400` on `POST` and `PATCH /admin/users`
-- `importance` strings map to the levels the desktop and mobile clients show
+- `importance` strings map to the levels the desktop and mobile clients show; any other string answers `400` on entries and folders, and `""` leaves the stored level
 - a password change ends the account's REST sessions; `POST /me/password` ends all of them but the calling one
 - the server's account password policies decide which new password `POST /me/password`, `POST /admin/users/{id}/password` and `POST /admin/users` accept, in place of the master-password rules of the client security policies: a refused one answers `400` naming the rules it breaks; a password older than the policies' maximum age reads as `must_change_pass: true` in `GET /me`
 - `POST /auth/login` can trust a device: `trust_device: true` with a verified `tfacode` returns a `tfatoken`, which later logins send instead of `tfacode`; `459` and `460` carry `error.trust_device_possible`
@@ -1046,7 +1048,11 @@ Two smaller corrections travel with this. `type` in a `PATCH` or `POST` body is 
 !!! warning "Behavior change for clients"
     Clients that show and send the string as delivered need no change. Do not add an inversion of your own, or the level flips twice. An item whose importance was set to `"low"` or `"high"` through this API on an earlier server holds the opposite level and now reads back as that level, which is the level the desktop and mobile clients already show for it. The server does not migrate these values, because a database does not record which client set them.
 
-No field names, strings or status codes change. Matching is case-insensitive, and any other string (or `null`) is stored as `"normal"`.
+No field names or strings change, and matching is case-insensitive. Any other string answers `400`, see [An Unknown Importance Answers `400`](#an-unknown-importance-answers-400-behavior-change).
+
+#### An Unknown Importance Answers `400` (Behavior Change)
+
+A `POST` or `PATCH` of an entry or a folder whose `importance` is not `low`, `normal` or `high` (in any letter case) answers `400` "Unknown value for "importance": "urgent". Valid values: low, normal, high." (with the string sent) and writes nothing, as `credit_card.card`, `putty.protocol` and `teamviewer.mode` refuse a word they do not know. `""` and `null` leave the stored level as it is, and a new entry or folder without one is `"normal"`. See [Entries](api-reference/entries.md#create-entry) and [Folders](api-reference/folders.md#create-folder).
 
 #### Seal Checked Against the Caller (Behavior Change)
 
@@ -1129,6 +1135,10 @@ A `POST` or `PATCH` takes the date part of `expires_at` as written, in the value
 
 !!! warning "Behavior change for clients"
     Show and compare `expires_at` by its date part read in UTC, never converted to local time. Send the day the user picked as `YYYY-MM-DD` or as midnight UTC of that day (`YYYY-MM-DDT00:00:00.000Z`), not as the user's local midnight converted to UTC: east of UTC that names the day before.
+
+#### `purchase_date` and `birth_date` That Are Not ISO 8601 Dates Answer `400` (Behavior Change)
+
+A `POST` or `PATCH` whose `license.purchase_date` or `identity.birth_date` is not an ISO 8601 date -- another string, a date that does not exist such as `"2025-02-30"`, a number, `true`, an array or an object -- answers `400` "Field license.purchase_date must have ISO-8601 format." (or `identity.birth_date`), as `expires_at` does, and the stored date stays as it is. `""` clears the date, and `null` keeps its rule. See [Dates](api-reference/entries.md#dates).
 
 #### Folder Objects Carry `entry_count` and `folder_count`
 
@@ -1401,11 +1411,11 @@ A `POST` or `PATCH` accepts `credit_card.valid_thru` in the exact form `MM/YYYY`
 
 #### A Type Change Starts the New Type's Values Empty (Behavior Change)
 
-A `PATCH` that changes an entry's `type` into another type than `password` and `custom` removes the values of the old type, so that none of them stands in a field of the new type with another meaning; the new type's sub-object in the same `PATCH` fills its fields. Between `password` and `custom` the custom fields stay. A `credit_card` takes its `valid_thru` from the entry's `expires_at`. See [Update Entry](api-reference/entries.md#update-entry).
+A `PATCH` that changes an entry's `type` into another type than `password` and `custom` starts the new type's own values empty, so that none of the old values stands in a field of the new type with another meaning; the new type's sub-object in the same `PATCH` fills its fields, and the old values are kept as custom fields (see the next section). Between `password` and `custom` the custom fields stay. A `credit_card` takes its `valid_thru` from the entry's `expires_at`. See [Update Entry](api-reference/entries.md#update-entry).
 
-#### A Type Change into `password` or `custom` Keeps the Values as Custom Fields (Behavior Change)
+#### A Type Change Keeps the Values as Custom Fields (Behavior Change)
 
-A `PATCH` that changes an entry of another type into a `password` or a `custom` entry keeps every value of the old type's sub-object that is not empty as a custom field, under its English name in Password Depot for Windows -- for example `Card Number`, `Expires On` or `ZIP` --, with the type of its value. Custom fields the entry already holds besides its type's values stay as they are. The card brand, the PuTTY protocol and the TeamViewer mode are written in words, a card's `valid_thru` as its `MM/YYYY` text; a credit card's number and security code, the PINs and the passwords are secret fields. A passkey's key, algorithm and counter are not kept. The names are listed under [Update Entry](api-reference/entries.md#update-entry).
+A `PATCH` that changes the `type` of an entry keeps every value of the old type's sub-object that the table under Update Entry names and that is not empty as a custom field, in every direction, under its English name in Password Depot for Windows -- for example `Card Number`, `Expires On` or `ZIP` --, with the type of its value. Custom fields the entry already holds besides its type's values stay as they are, behind them. On a type other than `password` and `custom` the kept fields follow the new type's values and are read-only, and changing the type back does not move them into the type's own values. A change into `encrypted_file`, whose fields are its file references, answers `400` "An entry that holds values cannot be changed into an encrypted file." while the entry holds any value of its type or a custom field with a value, and nothing is changed. The card brand, the PuTTY protocol and the TeamViewer mode are written in words, a card's `valid_thru` as its `MM/YYYY` text; a credit card's number and security code, the PINs and the passwords are secret fields. A document's name and size and a passkey's key, algorithm and counter are not kept. The names are listed under [Update Entry](api-reference/entries.md#update-entry).
 
 #### Custom Fields of Every Entry Type (Behavior Change)
 
@@ -1422,6 +1432,10 @@ The full representation of an entry of every type but `encrypted_file` carries `
 #### User Names Checked as in the Server Manager (Behavior Change)
 
 `POST /admin/users` and `PATCH /admin/users/{id}` answer `400` for a `name` of a `password_depot` account with one of the characters `\` `/` `:` `*` `?` `"` `<` `>` `|`, which the Server Manager does not take in the name of such an account, and write nothing. The account type is the one the request leaves the account with (see [`account_type` Values](api-reference/users.md#account_type-values)); the name of an `ad`, `azure_ad` or `oidc` account is the directory's and is not checked. A `password_depot` account may send back the name it already has unchanged; a request that makes an account a `password_depot` account (`auth_modes`) has its name checked, sent anew or kept. See [Users](api-reference/users.md).
+
+#### A Type Sub-Object That Is Not an Object, and a Number That Is Not Whole, Answer `400`
+
+A `POST` or `PATCH` of an entry whose type sub-object -- for example `credit_card` or `rdp` -- is a string, a number, an array, `true` or `null` answers `400` "Field "credit_card" must be an object." (with the type's name), and a member of the type integer -- for example `putty.port` or `passkey.alg` -- that is not a whole number or is too large for it, such as `22.5` or `99999999999`, answers `400` "Field "port" must be a whole number." (with the member's name). Nothing is written. A member named `password` or `custom`, which those types do not have, is ignored. See [Type-Specific Fields](api-reference/entries.md#type-specific-fields).
 
 #### A Request Without Its JSON Body Answers `400`
 
