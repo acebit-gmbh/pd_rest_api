@@ -868,7 +868,15 @@ event: keep it and send it again at the [backoff](#words).
 - One event for each print and each export made in the copy while no session was open, and, where the database's
   `audit.log_secret_access` applies to the record, one for each reveal and each copy of a value. Where your app asks
   the user for a reason, as it does online, send it in `reason`.
-- An event made while a session is open, behind an announced `offline`, is sent at once.
+- An event made while a session is open, behind an announced `offline`, is sent at once, after every event of its
+  `writer` id still waiting (or in the same request, in ascending order), and never under a `counter` that `writer` id
+  used before, since each event the server records raises its count for that `writer` id.
+- **A Save as made while the session is open.** An app that saves a server database as a new database while its
+  session is open reports it first, before it reads the first entry for the copy: `event` `export`, `channel`
+  `save_as`, no `time`, one event per 256 entries, in the order above. It makes the copy only once every event is
+  answered `recorded` or `known`; any other answer -- an error, no answer, an `outcome` it does not know -- means that
+  the copy is not made, and its events are dropped; their counters stay used and are never sent again. Where the
+  session answer announces no `offline`, no such copy is made while the session is open.
 - Report before you push and pull again, and before you remove a revoked copy or a copy that is no longer allowed.
   A wait on this route holds back neither the pull nor a lease nor a later push.
 - Keep every event until it is answered. There is no bound on what a copy holds back; the user's confirmed removal of
@@ -897,7 +905,7 @@ actor and the database as the target; on a REST connection the channel is `rest`
 | `974` | A lease was refused by one of the `403` words above. Waits and defects of the app are not recorded |
 | `975` | An administrator revoked an offline copy |
 | `976` | An administrator removed an offline copy from the server's list |
-| `977` | An offline copy reported what was done in it: one record per event, with the records, the value, the lease and the reason of the event. Its `changed_at` is the time the app reported for the event, empty for an event made while the session was open |
+| `977` | An app reported what was done with entries of a database, made offline or online -- a Save as made while the session was open among them: one record per event, with the records, the value, the lease and the reason of the event. Its `changed_at` is the time the app reported for the event, empty for an event made while the session was open |
 | `978` | The changes made in an offline copy reached the server: once per session, at its first push that carries `offline_since` and commits a change, with the period of the work and the number of changes |
 
 Each of these records carries `changed_at` as every record of this server does: empty where the record was written
