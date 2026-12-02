@@ -23,7 +23,7 @@ Server 20.0.0 keeps the v2.0 routes and fields listed under Server 19.x and make
 - every request body must carry a `Content-Length`: a body sent with `Transfer-Encoding: chunked` answers `411 Length Required`
 - a `type` change in `PATCH .../entries/{id}` into `password` or `custom` keeps the old type's values as custom fields; a change into another type starts the new type's values empty (between `password` and `custom` the custom fields stay)
 - `credit_card.card` knows `other`; a write of `credit_card.card`, `putty.protocol` or `teamviewer.mode` answers `400` for a word it does not know, and `""` leaves the stored value as it is
-- a link must point to an entry that exists: `POST .../entries` with `is_link: true`, and a `PATCH` that makes an entry a link or changes the `linked_item` of a link, answer `400` for a `linked_item` that is empty or names no entry of the database
+- a link must point to an entry that exists: `POST .../entries` with `is_link: true`, and a `PATCH` that makes an entry a link or changes the `linked_item` of a link, answer `400` for a `linked_item` that is empty or names no entry of the database or an entry in the recycle bin
 - a group name with one of the characters `\` `/` `:` `*` `?` `"` `<` `>` `|` answers `400` on `POST` and `PATCH /admin/groups`
 - the name of a `password_depot` account with one of those characters answers `400` on `POST` and `PATCH /admin/users`
 - `importance` strings map to the levels the desktop and mobile clients show
@@ -935,7 +935,7 @@ An item in a database's recycle bin, or any item below a folder in the recycle b
 - When `{id}` names such an item, every `/databases/{db}/entries/{id}` route (`GET`, `PATCH`, `DELETE`, `/move`, `/content`, `/otp`) and every `/databases/{db}/folders/{id}` route (`GET`, `PATCH`, `DELETE`, `/children`, `/move`) answers `404`.
 - `POST /secrets` and `POST /admin/secrets` answer `404` when `entry_id` names such an item.
 
-Reading a link whose target is in the recycle bin (including `GET .../otp`), and creating or updating a link to such a target, answers `403` (see **Link Targets Weighed Like Direct Requests**).
+Reading a link whose target is in the recycle bin (including `GET .../otp`), and an update of such a link that leaves its `is_link` and `linked_item` as they are, answers `403` (see **Link Targets Weighed Like Direct Requests**). Creating a link to such a target, or pointing a link at it, answers `400` "The entry the link points to does not exist.", as for an id that names no entry.
 
 The item keeps its id while it is in the bin, and answers on its own routes again once it is restored. The [recycle-bin routes](api-reference/recyclebin.md) are where it is seen, restored and destroyed in the meantime -- see **Recycle Bin** under New Features.
 
@@ -1029,7 +1029,7 @@ Whatever the refusal, the item is exactly as the request found it: every field, 
 
 Three refusals are new with this release, on `POST` and on `PATCH` alike: an entry may not be a link to itself, it may not be a link to another link, and it may not become a link while another link already points at it. All three answer `400`. They are judged on the entry the body would produce, not on what the body asks for, so a `PATCH` that says nothing about the link is judged on the link the entry already has; send `is_link: false`, or a `linked_item` that points at an entry which is not itself a link, to mend one.
 
-Also new, and also `400`: a link must point to an entry that exists in the database. It is asked of a `POST` with `is_link: true`, and of a `PATCH` only when the body makes the entry a link or changes the `linked_item` of a link, so a link whose entry was deleted for good later can still be renamed and deleted. See [Link Targets](api-reference/entries.md#link-targets).
+Also new, and also `400`: a link must point to an entry that exists in the database. It is asked of a `POST` with `is_link: true`, and of a `PATCH` only when the body makes the entry a link or changes the `linked_item` of a link, so a link whose entry was deleted for good later can still be renamed and deleted. An entry in the recycle bin counts as no entry here: a link to it is refused with the same `400` and the same message, and once the entry is restored it can be linked again. See [Link Targets](api-reference/entries.md#link-targets).
 
 A second-password change requested in the same call with `X-New-Second-Password` follows the same rule: it is applied only when the whole request succeeds. On an entry that is a link, setting one no longer re-encrypts the stored field values of the entry the link points at.
 
@@ -1067,7 +1067,7 @@ Reading, creating or updating a **link** requires the following of the entry it 
 - the entry is not sealed for you
 - the entry is not a folder and not in the recycle bin
 
-This applies to `GET /databases/{db}/entries/{id}` and `GET /databases/{db}/entries/{id}/otp` on a link, to `POST /databases/{db}/entries` with `is_link`, and to every `PATCH /databases/{db}/entries/{id}` of a link, including one that changes only other fields. Alerts set on the linked entry, or on a folder above it, also fire when it is read through a link.
+This applies to `GET /databases/{db}/entries/{id}` and `GET /databases/{db}/entries/{id}/otp` on a link, to `POST /databases/{db}/entries` with `is_link`, and to every `PATCH /databases/{db}/entries/{id}` of a link, including one that changes only other fields. A `POST` with `is_link`, or a `PATCH` that makes the entry a link or changes its `linked_item`, that names an entry in the recycle bin answers `400` instead, as for an entry that does not exist. Alerts set on the linked entry, or on a folder above it, also fire when it is read through a link.
 
 Unchanged: when you read through a link and the linked entry has a second password, `X-Second-Password` must match that entry's second password, or the request returns `403` with `error.code` `4031`.
 
