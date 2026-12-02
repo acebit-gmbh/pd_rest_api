@@ -590,10 +590,11 @@ Drop the history items you hold of that record, and show none; its visibility st
 - `missing`: an item the record's list does not hold, or whose values cannot be delivered. `later`: the ids the answer did not reach within its 4 MiB.
 - For a record whose history the user may not read, the `missing` form of the list above, whatever items the request names.
 - A request that delivers at least one item is recorded in the audit trail, naming the record and the number of items -- never a value. Where the database's `audit.log_secret_access` is `true`, a request that delivers old versions of an entry is also recorded as a use of the entry, and the alerts the server keeps for an accessed entry are raised.
+- The answer comes only once these records are written. Where the server cannot write them, it answers `503` `not served` and delivers nothing of the items: send the request again at the backoff.
 
 ### Errors
 
-`400` `malformed` (a `record` in the body that names another record, a `from` or an item id that is not an id, `items` empty, above 1000 or with an id twice), `404` `not found` (the gate), `409` `no session`, `409` `part expired`, `429` `rate limited` (more than 20 history requests in 10 seconds in the REST session; `Retry-After` and `error.retry_after`), `503` `not served` (also where the record's history cannot be read), `503` `busy`.
+`400` `malformed` (a `record` in the body that names another record, a `from` or an item id that is not an id, `items` empty, above 1000 or with an id twice), `404` `not found` (the gate), `409` `no session`, `409` `part expired`, `429` `rate limited` (more than 20 history requests in 10 seconds in the REST session; `Retry-After` and `error.retry_after`), `503` `not served` (also where the record's history cannot be read, or where the server cannot record a request for history items in its audit trail), `503` `busy`.
 
 ---
 
@@ -965,7 +966,7 @@ A refused channel request answers the published [error object](overview.md#error
 | `rate limited` | `429` | A rate bound, or too many requests of the REST session waiting | After `retry_after` |
 | `failed` | `500` | A failure on the server | Backoff |
 | `not in this version` | `501` | A request this server does not serve | Hide the feature (below) |
-| `not served` | `503` | The database or its history cannot be served at the moment -- a database also while the server converts its permissions, and on a mirror server where it holds no copy it can serve now --, the server's disk for uploads is nearly full, an upload on a mirror server, or no lease can be issued now | Backoff |
+| `not served` | `503` | The database or its history cannot be served at the moment -- a database also while the server converts its permissions, and on a mirror server where it holds no copy it can serve now --, a request for history items cannot be recorded in the audit trail, the server's disk for uploads is nearly full, an upload on a mirror server, or no lease can be issued now | Backoff |
 | `busy` | `503` | The server does not take requests at the moment, a heavy task holds the database, the request waited out its turn, or a mirror server brings its copy of the database up to date from the primary server | Backoff |
 | `renew at the principal` | `503` | A lease or a report of an offline copy sent to a [mirror server](mirror.md#the-client-channel-on-a-mirror-server) | Keep the copy; renew its lease and report at the primary server |
 
