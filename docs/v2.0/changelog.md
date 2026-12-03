@@ -28,6 +28,7 @@ Server 20.0.0 keeps the v2.0 routes and fields listed under Server 19.x and make
 - a link must point to an entry that exists: `POST .../entries` with `is_link: true`, and a `PATCH` that makes an entry a link or changes the `linked_item` of a link, answer `400` for a `linked_item` that is empty or names no entry of the database or an entry in the recycle bin
 - a group name with one of the characters `\` `/` `:` `*` `?` `"` `<` `>` `|` answers `400` on `POST` and `PATCH /admin/groups`
 - the name of a `password_depot` account with one of those characters answers `400` on `POST` and `PATCH /admin/users`
+- a `member_of` that adds a group that does not exist answers `404` on `POST` and `PATCH` of `/admin/users` and `/admin/groups`, and a group's `member_of` that would make the group a member of itself, directly or through other groups, answers `400`; deleting a group removes its ID from the `member_of` of every user and group
 - `importance` strings map to the levels the desktop and mobile clients show; any other string answers `400` on entries and folders, and `""` leaves the stored level
 - a password change ends the account's REST sessions; `POST /me/password` ends all of them but the calling one
 - the server's account password policies decide which new password `POST /me/password`, `POST /admin/users/{id}/password` and `POST /admin/users` accept, in place of the master-password rules of the client security policies: a refused one answers `400` naming the rules it breaks; a password older than the policies' maximum age reads as `must_change_pass: true` in `GET /me`
@@ -725,6 +726,7 @@ The server checks the whole request body before applying any of it. If one field
 
 - `400` for an unknown authentication mode, two-factor mode or role, or a value of the wrong JSON type
 - `403` from the `member_of` or `roles` permission checks
+- `404` for a `member_of` that adds a group that does not exist
 - `403` and `409` from a `two_factor_mode` or `auth_modes` write (see **`two_factor_mode` Is the User's Second-Factor Policy** and **`auth_modes` Is the User's Sign-In Method Policy** below); a request that carries both writes them together, so a refusal of either writes neither
 
 Like `POST /admin/users`, `PATCH` also answers `400` when the resulting `name` is empty, and `409` when another account already has that name. Both checks use the name the account would have after the request, even when the body does not contain `name`. Names are compared without regard to case, so a name held only by this account, in any letter case, is not a conflict. For all of these refusals `error.code` equals the HTTP status. Do not rely on the `error.message` text, which can be localized.
@@ -1432,6 +1434,18 @@ The full representation of an entry of every type but `encrypted_file` carries `
 #### User Names Checked as in the Server Manager (Behavior Change)
 
 `POST /admin/users` and `PATCH /admin/users/{id}` answer `400` for a `name` of a `password_depot` account with one of the characters `\` `/` `:` `*` `?` `"` `<` `>` `|`, which the Server Manager does not take in the name of such an account, and write nothing. The account type is the one the request leaves the account with (see [`account_type` Values](api-reference/users.md#account_type-values)); the name of an `ad`, `azure_ad` or `oidc` account is the directory's and is not checked. A `password_depot` account may send back the name it already has unchanged; a request that makes an account a `password_depot` account (`auth_modes`) has its name checked, sent anew or kept. See [Users](api-reference/users.md).
+
+#### A Deleted Group Leaves Every `member_of`
+
+Deleting a group -- with `DELETE /admin/groups/{id}`, in the Server Manager or by a directory synchronization -- removes its ID from the `member_of` of every user and every group, as [Delete Group](api-reference/groups.md#delete-group-admin) describes.
+
+#### A `member_of` That Names No Group Answers `404` (Behavior Change)
+
+`POST` and `PATCH` of `/admin/users` and `/admin/groups` answer `404` "The group {id} does not exist." (with the ID sent) for a `member_of` that adds the ID of a group that does not exist, and write nothing. The IDs a `member_of` already holds are not checked again, so a `member_of` sent back as `GET` answered it is accepted. A caller who may not change the `member_of` gets `403` first. See [Create User](api-reference/users.md#create-user-admin) and [Create Group](api-reference/groups.md#create-group-admin).
+
+#### A Group Cannot Be a Member of Itself (Behavior Change)
+
+`PATCH /admin/groups/{id}` answers `400` "A group cannot be a member of itself or of one of its own members." for a `member_of` that adds the group's own ID, or the ID of a group that is a member of it, directly or through other groups, and nothing of the group is changed. Only the IDs the request adds are checked: groups taken over from a directory keep the nesting the directory has, and removing a group from `member_of` is always possible. See [Update Group](api-reference/groups.md#update-group-admin).
 
 #### A Type Sub-Object That Is Not an Object, and a Number That Is Not Whole, Answer `400`
 

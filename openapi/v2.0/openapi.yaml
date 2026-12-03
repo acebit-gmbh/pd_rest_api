@@ -2182,6 +2182,15 @@ paths:
                     error:
                       code: 4032
                       message: "Number of registered clients 26 exceeds the number of installed licenses 25."
+        "404":
+          description: |
+            (Server 20.0.0 and later) A group in `member_of` does not exist:
+            the message is "The group {id} does not exist." with the ID sent.
+            No user is created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "409":
           description: |
             A user with this name already exists, or (Server 20.0.0 and
@@ -2371,6 +2380,15 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          description: |
+            (Server 20.0.0 and later) A group in `member_of` does not exist:
+            the message is "The group {id} does not exist." with the ID sent.
+            No group is created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 
   /admin/groups/{id}:
     parameters:

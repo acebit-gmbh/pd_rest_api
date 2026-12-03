@@ -307,6 +307,7 @@ Creates a new group.
 | `400 Bad Request` | Invalid or missing required fields, **or** (*Server 20.0.0 and later*) a `name` with one of the characters `\` `/` `:` `*` `?` `"` `<` `>` `\|`: the message is "A group name cannot contain any of these characters: \ / : * ? " < > \|", and the group is not created |
 | `401 Unauthorized` | Missing or invalid authentication token |
 | `403 Forbidden` | Insufficient permissions, or attempted to set restricted fields without required role |
+| `404 Not Found` | (*Server 20.0.0 and later*) A group in `member_of` does not exist: the message is "The group {id} does not exist." with the ID sent, and the group is not created |
 | `409 Conflict` | A group with this name already exists |
 
 #### Example
@@ -455,7 +456,7 @@ Returns the full representation of the updated group.
 
 | Status | Description |
 |--------|-------------|
-| `400 Bad Request` | Invalid fields, **or** (*Server 20.0.0 and later*) a new `name` with one of the characters `\` `/` `:` `*` `?` `"` `<` `>` `\|`; nothing of the group is changed. The name a group already has may be sent back unchanged |
+| `400 Bad Request` | Invalid fields, **or** (*Server 20.0.0 and later*) a new `name` with one of the characters `\` `/` `:` `*` `?` `"` `<` `>` `\|`, **or** (*Server 20.0.0 and later*) a `member_of` that would make the group a member of itself, directly or through other groups: the message is "A group cannot be a member of itself or of one of its own members."; nothing of the group is changed. The name a group already has may be sent back unchanged. Only the group IDs a request adds to `member_of` are checked, so removing a group from `member_of` is always possible |
 | `401 Unauthorized` | Missing or invalid authentication token |
 | `403 Forbidden` | Insufficient permissions, or attempted to modify restricted fields without required role |
 | `404 Not Found` | Group or referenced parent group not found |
