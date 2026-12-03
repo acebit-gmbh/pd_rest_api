@@ -6992,7 +6992,8 @@ components:
     ChannelPayloadTooLarge:
       description: |
         `error.word` `too large`: a push of more than 64 batches, an
-        upload above `blobs.max_size` or one whose `size` would take the
+        upload above 64 MiB, one of more than 32768 bytes above
+        `blobs.max_size`, or one whose `size` would take the
         database past 4 GiB, its documents included. A body above its
         bound -- a push 16 MiB, a chunk 1 048 628 bytes, a reveal 4096
         bytes, every other channel route 1 MB -- is refused before it is
@@ -11776,6 +11777,7 @@ components:
             max_size:
               type: integer
               format: int64
+              description: The size limit per document that the server's policies set for the database, in bytes; 64 MiB at most, 0 where no document may be added
             push:
               type: boolean
         audit:
