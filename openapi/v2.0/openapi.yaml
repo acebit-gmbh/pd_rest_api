@@ -103,7 +103,9 @@ info:
     error.code 4039 with `error.word` `protocol not supported` and
     `error.protocol` (`min`, `max`). Neither counts towards the IP lockout.
     An admin-scope session, whether it declared a protocol or not, gets
-    403 `not permitted` on every channel route; any other session that
+    403 `not permitted` on every channel route, and so does a session that
+    must change its password before it goes on, with the server's text,
+    until the password is changed; any other session that
     declared no protocol, every client-scope long-lived API token
     included, gets 403 / error.code 4039 `protocol required` there.
 
@@ -3654,9 +3656,9 @@ paths:
         change its password itself; the stored flag is not changed by it.
         While it answers `must_change_pass` true, for the stored flag or the
         expiry, a client-scope session that a password sign-in opened may
-        only call this route, `GET /me/policy`, `POST /me/password`, the
-        logout and the client channel's routes: every other route answers
-        403 until the password is changed.
+        only call this route, `GET /me/policy`, `POST /me/password` and the
+        logout: every other route answers 403 until the password is changed,
+        the client channel's routes with the word `not permitted`.
       responses:
         "200":
           description: Profile returned
@@ -6930,7 +6932,8 @@ components:
         `error.word` `protocol required` with `error.code` 4039: a
         client-scope session that declared no `client.protocol`;
         `not permitted`: a session of the admin scope, whether it declared
-        a protocol or not; `not authorised`: an upload of a user who may
+        a protocol or not, and a session that must change its password,
+        with the server's text; `not authorised`: an upload of a user who may
         change nothing in the database; `read only mirror`: an editing
         hint on a mirror server, with `error.principal`; `reason required`:
         a reveal, or a request for history items of an app that declared

@@ -55,7 +55,7 @@ An app declares the protocol it speaks when it signs in: the integer `client.pro
 - `client_protocol` is the protocol the server admitted. A sign-in answer without it comes from a server that serves no channel: the app sends no channel request there.
 - A number this server does not speak answers `403` with `error.code` `4039`, the word `protocol not supported` and the numbers it speaks in `error.protocol`. A value that is not a JSON integer from 1 to 65535 answers `400` with the word `malformed`. See [Client Protocol](authentication.md#client-protocol) for the two-step sign-ins, the error bodies and the rules.
 
-A session of the `admin` scope is answered `403` with the word `not permitted` on every channel route, whether its sign-in declared a protocol or not: the channel serves client-scope sessions. Any other session that declared no protocol -- a sign-in without `client.protocol`, and every long-lived API token of the client scope -- is answered `403` with `error.code` `4039` and the word `protocol required` on every channel route; every other route works for it as before.
+A session of the `admin` scope is answered `403` with the word `not permitted` on every channel route, whether its sign-in declared a protocol or not: the channel serves client-scope sessions. A session that must change its password before it goes on (see [Password Change Required](authentication.md#password-change-required)) is answered `403` with the word `not permitted` and the server's text "Your password must be changed before you can go on. Change your password, then try again." on every channel route as well, whether its sign-in declared a protocol or not, until the session itself changes the password with `POST /me/password`; the databases it opened stay open, and it then goes on with them. A password change made in another session ends this session: sign in again. Any other session that declared no protocol -- a sign-in without `client.protocol`, and every long-lived API token of the client scope -- is answered `403` with `error.code` `4039` and the word `protocol required` on every channel route; every other route works for it as before.
 
 ---
 
@@ -1023,7 +1023,7 @@ A refused channel request answers the published [error object](overview.md#error
 | `malformed` | `400` | The request, a parameter or a member is not of its form | Nothing: a defect of the app |
 | `protocol mismatch` | `400` | A push's `protocol` is not the sign-in's | Nothing: a defect of the app |
 | `not signed in` | `401` | The account is no longer signed in, or it is disabled | Sign in again; where the new session is answered so too, stop sending channel requests and show the server's text |
-| `not permitted` | `403` | A session of the `admin` scope | Sign in with the client scope |
+| `not permitted` | `403` | A session of the `admin` scope; a session that must change its password, with the server's text | For the `admin` scope: sign in with the client scope. For a password change: stop sending channel requests, show the server's text and keep the pending changes; go on once the password is changed with `POST /me/password` |
 | `protocol required` | `403` / `4039` | A client-scope session that declared no protocol | Sign in with `client.protocol` |
 | `not authorised` | `403` | An upload of a user who may change nothing in the database | Nothing |
 | `revoked` | `403` | An administrator revoked this [offline copy](#offline-copies) | Report what the copy holds, then remove it without pushing; a new copy may be made at the next online open |
