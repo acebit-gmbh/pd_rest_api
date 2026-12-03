@@ -3163,9 +3163,12 @@ paths:
         is proved by the current password, a reset by the configuration key
         store's recovery code, which the reset confirms. The new password is
         taken as sent; it may not be empty or `admin` in any letter case,
-        must be well-formed text, and must meet the account password
-        policies for the built-in administrator (the history and the minimum
-        age only for the built-in administrator's own change). A wrong
+        must be well-formed text, must have at least 8 characters (in
+        Unicode code points, as Setup counts them: a pair of UTF-16
+        surrogates counts once), and must
+        meet the account password policies for the built-in administrator
+        (the history and the minimum age only for the built-in
+        administrator's own change). A wrong
         current password or reset code is answered `403` and counted as on
         the recovery-code endpoints. A change or reset ends the built-in
         administrator's sessions, REST sessions included -- the caller's own
@@ -3193,7 +3196,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/SuperAdminPasswordResponse"
         "400":
-          description: A malformed body, `by` missing or unknown, a new password that is refused (empty, `admin`, not well-formed text, or against the account password policies, the rules named in the message), or a reset code with a typing error (not counted)
+          description: A malformed body, `by` missing or unknown, a new password that is refused (empty, shorter than 8 characters - "The password is too short. Use at least 8 characters." -, `admin`, not well-formed text, or against the account password policies, the rules named in the message), or a reset code with a typing error (not counted)
           content:
             application/json:
               schema:
@@ -11501,7 +11504,7 @@ components:
           description: The configuration key store's recovery code, with `by` `recovery-code`
         new:
           type: string
-          description: The new super administrator password
+          description: The new super administrator password, at least 8 characters
 
     SuperAdminPasswordResponse:
       type: object

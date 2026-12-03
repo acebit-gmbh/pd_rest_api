@@ -241,7 +241,7 @@ Changes the super administrator password -- the built-in administrator's sign-in
 }
 ```
 
-The new password is taken as it was sent. It may not be empty or `admin` in any letter case, and must be well-formed Unicode text. It must meet the server's [account password policies](users.md#password-rules) for the built-in administrator: the character groups and the minimum length always; the history and the minimum age only when the built-in administrator changes their own password with the current one. A Security Officer's change and every reset are an administrator's setting of the password.
+The new password is taken as it was sent. It may not be empty or `admin` in any letter case, must be well-formed Unicode text, and must have at least 8 characters, as Setup asks of this password. The characters are counted as Setup counts them, in Unicode code points: a pair of UTF-16 surrogates, such as an emoji outside the Basic Multilingual Plane, counts once, and a character written with several code points, such as a letter with a separate combining accent or a flag, counts once for each of them. It must meet the server's [account password policies](users.md#password-rules) for the built-in administrator: the character groups and the minimum length always; the history and the minimum age only when the built-in administrator changes their own password with the current one. A Security Officer's change and every reset are an administrator's setting of the password.
 
 ### Response
 
@@ -271,7 +271,7 @@ A `standard` sign-in of the built-in administrator whose password does not meet 
 
 | Status | Description |
 |--------|-------------|
-| `400 Bad Request` | A malformed body; `by` missing or unknown; the new password empty, `admin`, not well-formed text or against the account password policies (the message names the rules); a reset code with a typing error (not counted) |
+| `400 Bad Request` | A malformed body; `by` missing or unknown; the new password empty, shorter than 8 characters ("The password is too short. Use at least 8 characters."), `admin`, not well-formed text or against the account password policies (the message names the rules); a reset code with a typing error (not counted) |
 | `401 Unauthorized` | Missing or invalid authentication token |
 | `403 Forbidden` | The caller may not (see [Who May](#who-may)), a long-lived API token, a wrong current password or reset code (counted), or a mirror server |
 | `409 Conflict` | A backup is running; change the password again when it has finished |
