@@ -330,6 +330,25 @@ Some responses add members to `error`. `459` and `460` from `POST /auth/login` c
 
 ---
 
+## TLS
+
+*Server 20.0.0 and later.* The REST API accepts **TLS 1.3 only**. A client that offers nothing newer than TLS 1.2 cannot connect: the TLS handshake fails before any HTTP request is sent. The server prefers a post-quantum hybrid key exchange - X25519MLKEM768, or SecP256r1MLKEM768 - and serves a client that offers only a classical TLS 1.3 key exchange (for example X25519) as well, except for the requests below.
+
+**Administration needs a post-quantum key exchange.** A sign-in with `"scope": "admin"` - `POST /auth/login` with every `auth` method, and both passkey steps (`POST /auth/webauthn/begin` and `/complete`) - and the `POST` endpoints of the [key stores](key-stores.md), which carry the super administrator password and recovery codes, are answered `403` with `error.code` `403` unless the connection's key exchange is a post-quantum hybrid group, or the client runs on the server computer itself and connects from a loopback address (`localhost`, `127.0.0.1` or `::1`); a client on the server computer that connects to the server's own name or network address comes from that address and is refused like any other computer. The answer comes before any credential is examined and before the body of a key store request is read, it is the same for every account, and it does not count towards the IP lockout (`429`). The built-in administrator's sign-in with the `client` scope, or with no scope, is refused with the same answer under the same condition once the credential is accepted and before a second factor is asked: no token is issued, no e-mail code is sent, and it does not count towards the IP lockout; a wrong password is answered as any wrong password. The server administrator sees the client's address on the Server Manager's dashboard.
+
+```json
+{
+  "error": {
+    "code": 403,
+    "message": "This connection is not protected against future quantum computers, so the server does not accept an administrator's sign-in, a recovery code or the super administrator password over it. Connect with a client that supports post-quantum TLS (X25519MLKEM768), without a TLS-inspecting proxy, or connect to localhost on the server computer itself."
+  }
+}
+```
+
+Current browsers offer X25519MLKEM768. For scripts and tools, use a TLS library that offers it - for example curl and other tools built with OpenSSL 3.5 or later -, or run them on the server computer against `localhost`. The refusal answers a request the client has already sent: set up a client to offer a post-quantum key exchange before it sends a password or a recovery code from another computer. On the key store endpoints, and for the built-in administrator's sign-in, the refusal is recorded in the audit trail. A TLS-inspecting proxy between the client and the server replaces the client's key exchange with its own; administration through such a proxy is refused unless the proxy offers a post-quantum hybrid group. Behind a reverse proxy the server judges the proxy's own connection: a proxy on the server computer connects from a loopback address, so it must itself require a post-quantum key exchange from its clients.
+
+---
+
 ## Connections
 
 *Server 20.0.0 and later.* The server keeps an HTTP/1.1 connection open between requests. Earlier servers closed the connection after every response, so every call paid a TCP handshake and a TLS handshake; a client that reuses connections now pays them once. No client change is required: browsers, OkHttp, .NET `HttpClient` and `Invoke-RestMethod` all reuse connections by default.

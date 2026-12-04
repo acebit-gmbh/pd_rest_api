@@ -19,6 +19,7 @@ Path segments are case-sensitive, and one trailing slash is no segment. Any othe
 
 - **The built-in administrator, or an account with the Security Officer role** (`security_officer` in [`roles`](users.md#roles-values)) -- the role itself: another role, another super administrator account included, is not enough. Every other caller is answered `403`; on the three `POST` endpoints the refusal is recorded in the audit trail.
 - **An admin-scoped session.** A session without the admin scope is answered `403`.
+- **A post-quantum key exchange.** The `POST` endpoints carry the super administrator password and recovery codes: a request over a connection whose key exchange is not a post-quantum hybrid group (such as X25519MLKEM768), from any address other than a loopback address of the server computer, is answered `403` before its body is read, with "This connection is not protected against future quantum computers, so the server does not accept an administrator's sign-in, a recovery code or the super administrator password over it. Connect with a client that supports post-quantum TLS (X25519MLKEM768), without a TLS-inspecting proxy, or connect to localhost on the server computer itself." It is not counted, and it is recorded in the audit trail. The status is not affected. See [TLS](overview.md#tls).
 - **Long-lived API tokens** with the admin scope read the [status](#get-key-store-status) only. The three `POST` endpoints answer a request with an API token `403` before its body is read, and record the refusal: a recovery code is meant to be shown to a person, and these changes are made in a signed-in session.
 
 ---
@@ -145,7 +146,7 @@ The body is strict JSON, and every member is taken as it was sent: nothing is tr
 |--------|-------------|
 | `400 Bad Request` | A malformed body; `vault` missing or not `config` or `audit`; a code with a typing error (not counted) |
 | `401 Unauthorized` | Missing or invalid authentication token |
-| `403 Forbidden` | The caller may not (see [Who May](#who-may)), a long-lived API token, a code that does not open the key store (counted), or a mirror server |
+| `403 Forbidden` | The caller may not (see [Who May](#who-may)), a long-lived API token, a connection without a post-quantum key exchange from another computer, a code that does not open the key store (counted), or a mirror server |
 | `409 Conflict` | A backup is running; confirm the code again when it has finished |
 | `413 Payload Too Large` | A body larger than 65535 bytes |
 | `429 Too Many Requests` | See [Wrong Passwords and Codes](#wrong-passwords-and-codes) |
@@ -207,7 +208,7 @@ The members come in this order; the answer is ASCII JSON. Show the code once, to
 |--------|-------------|
 | `400 Bad Request` | A malformed body; `vault` or `by` missing or unknown; a code with a typing error (not counted) |
 | `401 Unauthorized` | Missing or invalid authentication token |
-| `403 Forbidden` | The caller may not (see [Who May](#who-may)), a long-lived API token, a wrong current code or password (counted), or a mirror server |
+| `403 Forbidden` | The caller may not (see [Who May](#who-may)), a long-lived API token, a connection without a post-quantum key exchange from another computer, a wrong current code or password (counted), or a mirror server |
 | `409 Conflict` | A backup is running; issue the code again when it has finished |
 | `413 Payload Too Large` | A body larger than 65535 bytes |
 | `429 Too Many Requests` | See [Wrong Passwords and Codes](#wrong-passwords-and-codes) |
@@ -273,7 +274,7 @@ A `standard` sign-in of the built-in administrator whose password does not meet 
 |--------|-------------|
 | `400 Bad Request` | A malformed body; `by` missing or unknown; the new password empty, shorter than 8 characters ("The password is too short. Use at least 8 characters."), `admin`, not well-formed text or against the account password policies (the message names the rules); a reset code with a typing error (not counted) |
 | `401 Unauthorized` | Missing or invalid authentication token |
-| `403 Forbidden` | The caller may not (see [Who May](#who-may)), a long-lived API token, a wrong current password or reset code (counted), or a mirror server |
+| `403 Forbidden` | The caller may not (see [Who May](#who-may)), a long-lived API token, a connection without a post-quantum key exchange from another computer, a wrong current password or reset code (counted), or a mirror server |
 | `409 Conflict` | A backup is running; change the password again when it has finished |
 | `413 Payload Too Large` | A body larger than 65535 bytes |
 | `429 Too Many Requests` | See [Wrong Passwords and Codes](#wrong-passwords-and-codes) |

@@ -4,6 +4,14 @@ info:
   description: |
     REST API for Password Depot Enterprise Server.
 
+    Server 20.0.0 and later: the API accepts TLS 1.3 only. A sign-in with
+    `"scope": "admin"` (both passkey steps included), a sign-in of the
+    built-in administrator with any scope and the POST endpoints of the
+    key stores need a connection whose key exchange is a post-quantum
+    hybrid group, such as X25519MLKEM768, unless the client connects
+    through a loopback address (localhost, 127.0.0.1 or ::1) on the
+    server computer itself; otherwise they answer 403.
+
     ## Authentication
 
     All endpoints except `/auth/login`, `/auth/oidc`, and
@@ -415,6 +423,16 @@ paths:
             and every request to a server that hands over to its mirror, has
             been replaced by another primary server, or is a mirror leaving
             its primary server. See Mirror Servers in the API reference.
+            Server 20.0.0 and later: also (`error.code` 403) a login with
+            `"scope": "admin"` over a connection whose TLS key exchange is not
+            a post-quantum hybrid group (such as X25519MLKEM768), from any
+            address other than a loopback address of the server computer -
+            before any credential is examined and not counted towards the IP
+            lockout; and, under the same condition, a login of the built-in
+            administrator with the "client" scope or no scope - once the
+            credential is accepted and before a second factor is asked, not
+            counted towards the IP lockout. See TLS in
+            the API reference.
           content:
             application/json:
               schema:
@@ -3044,7 +3062,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: The caller may not, a long-lived API token, a code that does not open the key store (counted), or a mirror server
+          description: The caller may not, a long-lived API token, a connection without a post-quantum key exchange from another computer, a code that does not open the key store (counted), or a mirror server
           content:
             application/json:
               schema:
@@ -3130,7 +3148,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: The caller may not, a long-lived API token, a wrong current code or password (counted), or a mirror server
+          description: The caller may not, a long-lived API token, a connection without a post-quantum key exchange from another computer, a wrong current code or password (counted), or a mirror server
           content:
             application/json:
               schema:
@@ -3224,7 +3242,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: The caller may not, a long-lived API token, a wrong current password or reset code (counted), or a mirror server
+          description: The caller may not, a long-lived API token, a connection without a post-quantum key exchange from another computer, a wrong current password or reset code (counted), or a mirror server
           content:
             application/json:
               schema:

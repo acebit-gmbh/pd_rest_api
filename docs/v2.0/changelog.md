@@ -15,6 +15,7 @@ Server 20.0.0 keeps the v2.0 routes and fields listed under Server 19.x and make
 
 **At a glance -- changes that can affect an existing client:**
 
+- the REST API accepts TLS 1.3 only; an admin-scope sign-in, the built-in administrator's sign-in with any scope and the `POST` endpoints of the key stores answer `403` over a connection without a post-quantum key exchange, unless the client connects through a loopback address (`localhost`, `127.0.0.1` or `::1`) on the server computer itself (see **TLS 1.3 Only, and Administration Over a Post-Quantum Key Exchange** below)
 - REST API v1.0 is no longer served: `/v1.0/...` answers `410 Gone`
 - `PUT .../entries/{id}/content` answers `400` where the database has reached its size limit for documents or the server's disk is nearly full
 - a permanent delete can answer `409` while a backup is copying the database; the message says why, and nothing is deleted
@@ -130,6 +131,10 @@ Checks that run before routing still come first: an address under an IP lockout 
 
 !!! warning "Behavior change for clients"
     Move every `/v1.0/` call to v2.0 before the server is upgraded. v2.0 is available from Server 19.1.0 (this documentation describes 19.2.0 and later), so the migration can be made and tested against a 19.2.x server first. See [New URL Structure](#new-url-structure) for the route mapping. Detect the removal by the HTTP status `410` (also carried in `error.code`), not by the message, which is localizable.
+
+#### TLS 1.3 Only, and Administration Over a Post-Quantum Key Exchange (Behavior Change)
+
+The REST API accepts TLS 1.3 only: a client that offers nothing newer than TLS 1.2 cannot connect. A sign-in with `"scope": "admin"` -- `POST /auth/login` with every `auth` method, and both passkey steps -- and `POST /admin/key-stores/recovery-code/confirm`, `POST /admin/key-stores/recovery-code` and `POST /admin/key-stores/super-admin-password` answer `403` with `error.code` `403` and "This connection is not protected against future quantum computers, so the server does not accept an administrator's sign-in, a recovery code or the super administrator password over it. Connect with a client that supports post-quantum TLS (X25519MLKEM768), without a TLS-inspecting proxy, or connect to localhost on the server computer itself." where the connection's key exchange is not a post-quantum hybrid group (such as X25519MLKEM768) and the client does not connect through a loopback address on the server computer itself. The answer comes before any credential is examined and before the body is read, and it does not count towards the IP lockout; on the key store endpoints it is recorded in the audit trail. The built-in administrator's sign-in with the `client` scope, or with no scope, answers the same `403` under the same condition once the credential is accepted and before a second factor is asked; it does not count towards the IP lockout and is recorded in the audit trail. Client-scope sign-ins of other accounts and every other request are not affected. Current browsers offer X25519MLKEM768; for scripts, use a TLS library that offers it (for example curl and other tools built with OpenSSL 3.5 or later), or run them on the server computer against `localhost`. See [TLS](api-reference/overview.md#tls).
 
 #### Client Platform Restrictions (Behavior Change)
 

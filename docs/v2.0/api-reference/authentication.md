@@ -178,7 +178,7 @@ Authenticates a user and returns an access token for subsequent API requests.
 | Field | Type | Required | Description |
 |-------|------|:--------:|-------------|
 | `auth` | string | No | Authentication method: `"standard"`, `"sspi"`, `"negotiate"`, `"azure"`, `"oidc"`. Defaults to `"standard"` if omitted. WebAuthn uses [separate endpoints](#webauthn). |
-| `scope` | string | No | Session scope: `"client"` (default) or `"admin"`. See [Client vs Admin Scope](#client-vs-admin-scope). |
+| `scope` | string | No | Session scope: `"client"` (default) or `"admin"`. See [Client vs Admin Scope](#client-vs-admin-scope). *Server 20.0.0 and later:* `"admin"` needs a post-quantum key exchange unless the client connects through a loopback address on the server computer itself, and so does a sign-in of the built-in administrator with any scope; see [TLS](overview.md#tls). |
 | `user` | string | Conditional | Username (required for `standard` and `sspi`) |
 | `pass` | string | Conditional | Password (required for `standard` and `sspi`) |
 | `tfacode` | string | No | 6-digit two-factor authentication code |
@@ -726,6 +726,10 @@ A request of a `client`-scope session that a password sign-in opened, while the 
 
 *Server 20.0.0 and later.* A sign-in with `"scope": "admin"` by an account that holds no server role receives `403` with `error.code: 403`, with every `auth` method and on the passkey sign-in. It comes once the credential is accepted and before a second factor is asked; no token is issued, and it counts towards the IP lockout (`429`) as a failed sign-in. See [Client vs Admin Scope](#client-vs-admin-scope).
 
+**403 -- Admin sign-in without a post-quantum key exchange**
+
+*Server 20.0.0 and later.* A sign-in with `"scope": "admin"` -- every `auth` method and both passkey steps -- over a connection whose key exchange is not a post-quantum hybrid group (such as X25519MLKEM768), from any address other than a loopback address of the server computer, receives `403` with `error.code: 403` and "This connection is not protected against future quantum computers, so the server does not accept an administrator's sign-in, a recovery code or the super administrator password over it. Connect with a client that supports post-quantum TLS (X25519MLKEM768), without a TLS-inspecting proxy, or connect to localhost on the server computer itself." It comes before any credential is examined, the same for every account, and does not count towards the IP lockout (`429`). The built-in administrator's sign-in with the `client` scope, or with no scope, receives the same `403` and message under the same condition -- with every `auth` method and on the passkey sign-in -- once the credential is accepted and before a second factor is asked: no token is issued, no e-mail code is sent, it does not count towards the IP lockout, and it is recorded in the audit trail. A wrong password is answered as any wrong password. Sign-ins of other accounts with the `client` scope are not affected. See [TLS](overview.md#tls).
+
 **403 -- Sign-in refused by a mirror server, or by a server that hands over**
 
 *Server 20.0.0 and later.* A [mirror server](mirror.md#signing-in-on-a-mirror-server) refuses a sign-in -- `POST /auth/login` with every `auth` method and both passkey steps -- with `403` and `error.code: 403`, before any credential is examined and without counting it towards the IP lockout, where it is no longer a mirror of its primary server ("This server is no longer a mirror of its primary server. Sign in on the primary server.") or where none of its databases has been brought up to date from the primary server for longer than its administrator allows ("This mirror has not been brought up to date from its primary server for more than *n* hours. Sign in on the primary server.", with "for more than an hour" where *n* is 1). A server that is handing over to its mirror, has been replaced by another primary server, or is a mirror leaving its primary server answers every request with `403` and a message that says so, the sign-in included (see [Mirror Servers](mirror.md)). Show the message and do not retry: sign in on the server it names, or on the primary server.
@@ -1031,6 +1035,9 @@ When `scope` is omitted, it defaults to `"client"`. A client session sees only t
       "scope": "admin"
     }
     ```
+
+!!! note "Post-quantum key exchange"
+    *Server 20.0.0 and later.* An admin-scope sign-in from another computer, and the built-in administrator's sign-in with any scope, need a connection whose TLS key exchange is a post-quantum hybrid group, such as X25519MLKEM768; a client that connects through a loopback address (`localhost`, `127.0.0.1` or `::1`) on the server computer itself may use any TLS 1.3 connection. Otherwise an admin-scope sign-in is answered `403` before the credential is examined, and the built-in administrator's sign-in with another scope once the credential is accepted; see [TLS](overview.md#tls).
 
 !!! warning "Admin Privileges"
     Only users with a server role can log in with `"scope": "admin"`. Other users receive `403 Forbidden` (`error.code` `403`) -- from Server 20.0.0 with every `auth` method and on the passkey sign-in, once the credential is accepted and before a second factor is asked, counted towards the IP lockout (`429`). See [Error Responses](#error-responses).

@@ -43,6 +43,12 @@
     Requires an admin account on a running PD Enterprise Server with at least
     one database accessible by the test user.
 
+    The suite signs in with the admin scope. Server 20.0.0 and later accepts
+    an admin-scope sign-in only over a post-quantum key exchange (such as
+    X25519MLKEM768) or from a loopback address on the server computer itself.
+    Where the TLS of the computer that runs the suite offers none, run the
+    suite on the server computer with -Server localhost.
+
 .PARAMETER Server
     Hostname of the Password Depot Server.
 .PARAMETER Username
@@ -87,7 +93,7 @@ if (-not ([System.Management.Automation.PSTypeName]'TrustAllCertsPolicy').Type) 
 "@
 }
 [System.Net.ServicePointManager]::CertificatePolicy = New-Object TrustAllCertsPolicy
-# Enable TLS 1.2 AND 1.3 (the server may be configured for TLS 1.3-only after hardening).
+# Enable TLS 1.3, which the REST API of Server 20.0.0 requires (TLS 1.2 stays enabled for Server 19.x).
 # Tls13 enum value is 12288; symbolic name requires .NET 4.8+ so we fall back to the literal.
 $tls13 = [enum]::ToObject([System.Net.SecurityProtocolType], 12288)
 [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12 -bor $tls13

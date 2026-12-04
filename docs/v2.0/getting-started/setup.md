@@ -7,6 +7,7 @@ The REST service configuration for v2.0 is the same as for v1.0. If the REST ser
 - **Password Depot Enterprise Server** installed and running
 - **REST web service** enabled in Server Manager (Server 19.x). *Server 20.0.0 and later:* the REST service runs whenever the server runs, on its REST port; the **Allowed client platforms** policy decides which clients may use it
 - **SSL certificate** configured (mandatory since v18.0.0)
+- **TLS 1.3** on the client (*Server 20.0.0 and later:* the REST API accepts TLS 1.3 only, and an administrator's sign-in and the key store endpoints need a post-quantum key exchange unless the client connects through a loopback address (`localhost`, `127.0.0.1` or `::1`) on the server computer itself; see [TLS](../api-reference/overview.md#tls))
 - **Port 8714** open and accessible (default REST port)
 
 ## Setup Instructions
