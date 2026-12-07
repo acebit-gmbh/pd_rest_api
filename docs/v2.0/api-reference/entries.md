@@ -97,7 +97,7 @@ For entry types other than `password` and `custom`, type-specific attributes are
 
 The sub-object is present only in the **full representation**. Clients can generically access type-specific data via `entry[entry.type]`.
 
-In a `POST` or `PATCH` body the sub-object must be a JSON object: a string, a number, an array, `true` or `null` answers `400` "Field "credit_card" must be an object." (with the type's name), and nothing is written. A `password` or `custom` entry has no sub-object, so a member named `password` or `custom` is ignored. A member of the type `integer`, such as `putty.port` or `passkey.alg`, takes a whole number that fits it: `22.5`, `1e2` or `99999999999` answers `400` "Field "port" must be a whole number." (with the member's name). (*Server 20.0.0 and later*)
+In a `POST` or `PATCH` body the sub-object must be a JSON object: a string, a number, an array, `true` or `null` answers `400` "Field "credit_card" must be an object." (with the type's name), and nothing is written. A `password` or `custom` entry has no sub-object, so a member named `password` or `custom` is ignored. A member of the type `integer`, such as `passkey.alg`, takes a whole number that fits it: `22.5`, `1e2` or `99999999999` answers `400` "Field "alg" must be a whole number." (with the member's name). `putty.port` takes a whole number from 1 to 65535: any other value, such as `0`, `70000`, `22.5` or `null`, answers `400` "Field "port" must be a whole number from 1 to 65535." (*Server 20.0.0 and later*)
 
 #### Credit Card (`"credit_card"`)
 
@@ -395,7 +395,7 @@ This sub-object is present only in the full representation when the caller may r
 | Field | Type | Writable | Description |
 |-------|------|:--------:|-------------|
 | `host` | string | Yes | Remote host address |
-| `port` | integer | Yes | Port number (default: `0`) |
+| `port` | integer | Yes | Port number (`0` where none is stored). *Server 20.0.0 and later:* a write takes a whole number from 1 to 65535; any other value answers `400` with nothing written |
 | `protocol` | string | Yes | Protocol: `ssh`, `telnet`, `rlogin`, `raw`. *Server 20.0.0 and later:* a write of `""` or `null` leaves the stored protocol as it is, and any other word answers `400` with nothing written |
 | `user` | string | Yes | Username |
 | `pass` | string | Yes | Password |

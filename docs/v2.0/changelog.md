@@ -1458,6 +1458,10 @@ Deleting a group -- with `DELETE /admin/groups/{id}`, in the Server Manager or b
 
 A `POST` or `PATCH` of an entry whose type sub-object -- for example `credit_card` or `rdp` -- is a string, a number, an array, `true` or `null` answers `400` "Field "credit_card" must be an object." (with the type's name), and a member of the type integer -- for example `putty.port` or `passkey.alg` -- that is not a whole number or is too large for it, such as `22.5` or `99999999999`, answers `400` "Field "port" must be a whole number." (with the member's name). Nothing is written. A member named `password` or `custom`, which those types do not have, is ignored. See [Type-Specific Fields](api-reference/entries.md#type-specific-fields).
 
+#### A PuTTY Port Outside 1 to 65535 Answers `400`
+
+A `POST` or `PATCH` of a `putty` entry whose `port` is not a whole number from 1 to 65535 -- for example `0`, `70000`, `22.5` or `null` -- answers `400` "Field "port" must be a whole number from 1 to 65535." and writes nothing. See [Type-Specific Fields](api-reference/entries.md#type-specific-fields).
+
 #### A Request Without Its JSON Body Answers `400`
 
 An endpoint that reads a JSON body answers a request that sends none -- no `Content-Length`, or the body sent as a form -- with `400` and `error.code` `400` ("Malformed JSON request body."), as it answers an empty body. See [Length required](api-reference/overview.md#http-status-codes).

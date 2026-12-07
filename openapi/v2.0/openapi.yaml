@@ -8849,7 +8849,9 @@ components:
           type: string
         port:
           type: integer
-          description: A whole number; another number answers `400`
+          minimum: 1
+          maximum: 65535
+          description: A whole number from 1 to 65535; any other value answers `400`
         protocol:
           type: string
           description: Connection protocol (ssh, telnet, rlogin, ...)
