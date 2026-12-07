@@ -785,7 +785,7 @@ The user representation's `auth_modes` keeps its values and answers the sign-in 
 - **New answers.** `400` for a value with white space at either end, a control character or more than 255 characters, a binding on an account of another type, an incomplete binding -- an `oidc` binding with only one of `idp` and `idp_user_id`, or an `azure_ad` binding with `idp` but no `idp_user_id` --, an `idp` that names no provider or no registered tenant, and an Entra Object ID that is not a GUID. `409` with `error.code` `4091` (`PD_ERRCODE_IDENTITY_LINKED`) when another account already holds the identity -- for `oidc` the same `idp` and `idp_user_id` on an account of any type, for `azure_ad` the same `idp_user_id` on another account that can sign in with `azure` (an Azure AD account). The message names no account; a `PATCH` that changes only the type of an account that keeps a binding gets the same `409` where the identity it keeps is held under the new type. On `PATCH`, also `400` for `auth_modes` that hold `"azure"` but give the account another type than `azure_ad`, such as `["sspi", "azure"]`, while it keeps a GUID in `idp_user_id`: an `azure` sign-in looks for the Object ID among the Azure AD accounts. A refused request creates no user and changes nothing.
 - **Sessions.** A `PATCH` that changes or removes the binding an account had ends the account's sessions: its REST session tokens stop working, and its connections from the Windows client and the Server Manager are closed. Long-lived API tokens and trusted devices are kept.
 - **Server Manager.** Creating an account with an identity that another account holds, or changing an account's identity to one, is refused in the Server Manager as well.
-- **Audit trail.** A change of the binding is recorded with the user's update, naming the new or the removed `idp` and `idp_user_id`.
+- **Audit trail.** A change of the binding is recorded with the user's creation or update, naming the new or the removed `idp` and `idp_user_id`.
 
 See [Directory Binding](api-reference/users.md#directory-binding).
 
@@ -850,6 +850,16 @@ See [Key Stores](api-reference/key-stores.md).
 - **Earlier records** are returned unchanged, with the `schema` they were written with; a record of schema 1 or 2 has no `changed_at`.
 
 **Client guidance:** where `changed_at` is not empty, show it as the time of the event and `ts` as the time it was recorded; order records by `seq`. Ignore members you do not know, and do not require `changed_at` on every line.
+
+#### Records of New Users and Groups and of Password Changes
+
+`GET /admin/audit` returns a record for each of these requests, on the channel `rest`, with the signed-in account in `actor`:
+
+- **New users and groups.** `POST /admin/users` is recorded as a record of `kind` `632` ("User created (admin)") and `POST /admin/groups` as `kind` `633` ("Group created (admin)"), the new user or group as the `target`; a request the route refuses as a record of the same kind with the outcome `failed` and the reason. A `PATCH` of a user or a group is recorded as `kind` `608` ("User updated (admin)") or `606` ("Group updated (admin)").
+- **Passwords.** `POST /admin/users/{id}/password` and `POST /me/password` are recorded as a record of `kind` `104` ("User password change"), the account whose password is changed as the `target`; a refused change -- for example a wrong current password, or a new password the policies refuse -- as a record of the same kind with the outcome `failed` and the reason. The password a new user starts with is part of the record of `kind` `632`.
+- **No passwords.** No record holds a password, current or new.
+
+The Server Manager writes the same records for a new user or group and for an administrator's change of a user's password; a save there that changes the password and nothing else is recorded as `kind` `104` alone.
 
 #### `403` / `4032` When the Licensed Number of Users Is Reached (Behavior Change)
 
