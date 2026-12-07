@@ -702,6 +702,10 @@ The access token is a standard [JWT](https://datatracker.ietf.org/doc/html/rfc75
 
 Malformed or conflicting [client identity](#client-identity-and-supported-clients) returns `400`. A new-session token and request header must also name the same platform.
 
+**400 -- Request body not JSON**
+
+A body that cannot be read as a JSON object, a body sent as a form (`application/x-www-form-urlencoded`) included, receives `400` with `error.code` `400` and the message "Malformed JSON request body.". Send the body as `application/json`. This `400` does not count towards the IP lockout (`429`). A request without a body is not refused this way: it is how a [`negotiate`](#negotiate) sign-in is retried.
+
 **403 -- Client platform disabled**
 
 An Android client that the server's **Allowed client platforms** policy does not allow receives `403` with `error.code: 4036` and the message `The Android client is disabled on this server.`, or `The Android client is not allowed for your account. Please contact your administrator.` where the value set for the user or for one of the user's groups leaves it out. Other platforms it does not allow receive `error.code: 403` with the same messages for their platform. This check also applies after login, on authenticated requests; see [Platform Policy and Sessions](#platform-policy-and-sessions).

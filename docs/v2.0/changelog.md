@@ -610,6 +610,10 @@ See [Policies for Clients](api-reference/client-policy.md).
 !!! warning "Behavior change for clients"
     The answer of a client-scope sign-in has a new member. A client that refuses members it does not know must accept `policy`. The shape of the bundle can still gain members until a Password Depot app applies it: ignore the members you do not know. Detect the feature by `policy` in a client-scope sign-in answer, or by `GET /me/policy` answering `200` with `type` `pd-policy-bundle`; `404` there means the server issues no bundle, while `500` means that it could not issue one at that moment, never that no policy applies.
 
+#### A Sign-In Body Sent as a Form Answers `400` (Behavior Change)
+
+`POST /auth/login` answers a body sent as a form (`application/x-www-form-urlencoded`) with `400` and `error.code` `400` ("Malformed JSON request body."), as the other endpoints that read a JSON body do, and the answer does not count towards the IP lockout (`429`). Send the body as `application/json`. A sign-in without a body, the retry of a Negotiate sign-in, is not refused this way. See [Login](api-reference/authentication.md#login).
+
 #### The Server's Final Token on a Negotiate Sign-In
 
 A Negotiate sign-in (`POST /auth/login` with `auth: "negotiate"`) that completes with `200` carries the header `WWW-Authenticate: Negotiate <token>` where the server's security context produced a final token, as [RFC 4559 &sect;4.1](https://datatracker.ietf.org/doc/html/rfc4559#section-4.1) allows: the server's last SPNEGO token, base64-encoded like the tokens of the handshake. A client that wants to authenticate the server (mutual authentication) passes it to its GSS-API or SSPI security context (`gss_init_sec_context`, `InitializeSecurityContext`) as the server's last token, and treats the response as unverified if its context then reports a failure. A `200` without the header completes the sign-in as well. The body of the `200` is the same as with every other `auth` method.
