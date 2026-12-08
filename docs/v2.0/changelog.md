@@ -596,6 +596,10 @@ See [Token Lifetime](api-reference/authentication.md#token-lifetime).
 !!! warning "Behavior change for clients"
     A long-lived API token can stop working before its expiry date with `401`. An automated client cannot sign in again with it: report the `401` to the administrator and do not retry in a loop.
 
+#### A Long-Lived API Token's Scope Fits Its Account
+
+The server refuses to create a long-lived API token whose scope does not fit the roles of the account it belongs to: the admin scope for an account without a server role, and the client scope for a Super Administrator. The Server Manager offers only the scope that fits, and lists a token whose scope no longer fits, for example after the account's last server role was removed, as *Not usable*. Every request made with such a token is refused, `403` for an admin-scope token of an account without a server role and `401` for a client-scope token of a Super Administrator, and is not recorded as the token's last use. See [Token Lifetime](api-reference/authentication.md#token-lifetime).
+
 #### The User's Policies in the Sign-In Answer and at `GET /me/policy` (Behavior Change)
 
 The server delivers the policies that apply to the signed-in user to the user's own sessions as one JSON document, the client policy bundle: the people-side settings an app applies -- those of users, not of databases and folders -- and the account password rules, as far as the server, one of the user's groups or the user sets them, each with its value, where the value comes from and whether it is enforced. It is an API capability: the server issues it, and no Password Depot app applies it yet.

@@ -605,6 +605,8 @@ Both are checked on every request made with a long-lived token, `POST /auth/logo
 
 When a token is created in the Server Manager, the server refuses it where **Allow API tokens** is off for the account, and cuts its expiry to the maximum lifetime that applies; the Server Manager then says which expiry the token got. An expiry that is not in the future is refused. Where no maximum lifetime applies, the expiry is at most 730 days after the creation. The token's `exp` claim is always the expiry the server stored.
 
+The server also refuses to create a token whose scope does not fit the roles of the account it belongs to: the admin scope for an account without a server role, and the client scope for a Super Administrator. The Server Manager offers only the scope that fits. A token whose scope no longer fits, for example after the account's last server role was removed, is listed there as *Not usable* and can be revoked or deleted. Every request made with such a token is refused -- `403` for an admin-scope token of an account without a server role, `401` for a client-scope token of a Super Administrator -- and is not recorded as the token's last use.
+
 !!! tip "When to Use Long-Lived Tokens"
     - Scheduled tasks and cron jobs that need unattended access
     - CI/CD pipelines that retrieve secrets during deployment
