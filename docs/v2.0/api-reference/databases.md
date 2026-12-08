@@ -327,14 +327,14 @@ A database with no category answers the same envelope, empty:
 
 *Server 20.0.0 and later.*
 
-A category is created by **saving an item with it**. Create or update an [entry](entries.md#create-entry) or a [folder](folders.md#create-folder) with a `category` this list does not already hold, and the name is added to the list. The write itself is unaffected: nothing is refused for it, no response field changes, and no permission beyond the one the write already needs is involved.
+A category is created by **saving an item with it**. Create or update an [entry](entries.md#create-entry) or a [folder](folders.md#create-folder) with a `category` this list does not already hold, and the name is added to the list. The item's `category` is stored trimmed, and in the list's spelling where the list holds the name in another letter case. Nothing is refused for it, and no permission beyond the one the write already needs is involved.
 
 | Rule | What it means |
 |------|---------------|
 | **Entries and folders both** | [Create Entry](entries.md#create-entry), [Update Entry](entries.md#update-entry), [Create Folder](folders.md#create-folder) and [Update Folder](folders.md#update-folder) all add the name |
-| **The match ignores letter case** | Sending `"banking"` where the list holds `"Banking"` adds nothing and changes nothing: the list keeps its own spelling. The item keeps the spelling you sent, so the two can differ -- compare them without regard to case |
-| **An update adds it even when the body is silent** | A `PATCH` adds the item's category as it stands after the write, so an item whose category predates this and is missing from the list puts it there the next time the item is saved |
-| **Trimmed; blanks add nothing** | Surrounding spaces are removed before the name is added. An empty `category`, or one of spaces only, adds nothing |
+| **The match ignores letter case** | Sending `"banking"` where the list holds `"Banking"` adds nothing to the list, and the item takes the list's spelling: it is stored, and answered, as `"Banking"` |
+| **An update adds it even when the body is silent** | A `PATCH` adds the item's category as it stands after the write, so an item whose category predates this and is missing from the list puts it there the next time the item is saved, and an item whose category the list holds in another letter case takes the list's spelling |
+| **Trimmed; a blank value is no category** | Surrounding spaces are removed before the item is stored and the name is added. An empty `category`, or one of spaces only, means that the item has no category, and adds nothing |
 | **No route here removes a name** | Deleting the last entry or folder of a category leaves the category in the list, and no per-object route removes a name. An app that syncs the database through the [client channel](channel.md#push-changes), such as Password Depot for Windows, deletes one, so a name can disappear between two reads |
 
 A client that shows a category picker should re-read [List Categories](#list-categories) after it has saved an item with a category the list did not hold, or add the name to its own copy of the list in the spelling this route returns.

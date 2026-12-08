@@ -152,9 +152,12 @@ info:
     rather than `error.code == 400`), `4007` (`PD_ERRCODE_ICON_ASSIGNMENT` --
     `image_custom` / `image_index` / `image_name` in `createEntry`,
     `updateEntry`, `createFolder` or `updateFolder` do not name a usable icon,
-    nothing was written) and `4008` (`PD_ERRCODE_ICON_IMAGE` -- `data` in
-    `uploadDatabaseIcon` is not a usable PNG), all with HTTP `400` (`4007` and
-    `4008`: Server 20.0.0 and later); `4012`
+    nothing was written), `4008` (`PD_ERRCODE_ICON_IMAGE` -- `data` in
+    `uploadDatabaseIcon` is not a usable PNG) and `4009`
+    (`PD_ERRCODE_ENTRY_TYPE_NOT_ALLOWED` -- `createEntry`, or an `updateEntry`
+    that changes the entry's `type`, names a type the database's policies do
+    not allow, nothing was written), all with HTTP `400` (`4007` to `4009`:
+    Server 20.0.0 and later); `4012`
     (`PD_ERRCODE_2FA_EMAIL_SEND_FAILED` -- e-mail two-factor
     authentication, the verification e-mail cannot be sent) and `4013`
     (`PD_ERRCODE_2FA_EMAIL_MISSING` -- e-mail two-factor authentication, no
@@ -1092,8 +1095,7 @@ paths:
         `403` for a target you may not read or use, that is sealed for you or
         that is a folder, then `400` for a link to itself or to another link,
         and `400` for a `linked_item` that is missing, empty or names no entry
-        of the database. Earlier servers accepted a link to
-        a link here, and the entry could then never be updated again.
+        of the database.
 
         Server 20.0.0 and later: a non-empty `X-New-Second-Password` is
         refused with `403` / `4030`, and the entry is not created. `PUT` on
@@ -1105,6 +1107,13 @@ paths:
         adds a field of the element's `type` (`text` when absent); an element
         with a non-empty `id`, or with a `type` that is not one of the
         `CustomField` type words, answers `400`. See `CustomField`.
+
+        `type` (Server 20.0.0 and later) must be a type the database's
+        policies allow (the policy **Allowed entry types**,
+        `content.entry_types.allowed`; where nothing sets it, every type is
+        allowed): another type answers `400` / `4009`, and while the server
+        cannot read the database's policies the answer is `503`; nothing is
+        created. An entry template (`is_template` `true`) is not judged.
       parameters:
         - $ref: "#/components/parameters/DatabaseIdPath"
       requestBody:
@@ -1133,6 +1142,10 @@ paths:
             wrong JSON type, or no `secret`), 4006 (the entry's type cannot
             carry a one-time code). The first failing member in the order
             secret, algorithm, digits, period names the code.
+
+            `error.code` 4009 (`PD_ERRCODE_ENTRY_TYPE_NOT_ALLOWED`, Server
+            20.0.0 and later): the database's policies do not allow the
+            entry's `type`. Nothing was written.
 
             Server 20.0.0 and later, `error.code` 400: `custom_fields` on an
             entry type other than `password` and `custom`, or an element the
@@ -1321,6 +1334,14 @@ paths:
         see `CustomField`. Only `password` and `custom` entries accept it
         (`400` otherwise, judged on the type after the request); on a link
         it answers `409` first.
+
+        Server 20.0.0 and later: a `type` other than the entry's own changes
+        the entry to that type and keeps the old type's values as custom
+        fields (see Update Entry in the documentation). A `passkey` that
+        holds its key and a `document` that holds a file keep their type
+        (`400`), and a type the database's policies do not allow answers
+        `400` / `4009`, or `503` while the server cannot read them; nothing
+        is changed. The entry's own `type` sent again is not judged.
       parameters:
         - $ref: "#/components/parameters/DatabaseIdPath"
         - $ref: "#/components/parameters/EntryId"
@@ -1372,6 +1393,14 @@ paths:
             (the entry's type cannot carry a one-time code). The first failing
             member in the order secret, algorithm, digits, period names the
             code.
+
+            `error.code` 4009 (`PD_ERRCODE_ENTRY_TYPE_NOT_ALLOWED`, Server
+            20.0.0 and later): a change of the `type` into a type the
+            database's policies do not allow. Nothing was written.
+
+            Server 20.0.0 and later, `error.code` 400: a change of the `type`
+            of a `passkey` that holds its key, or of a `document` that holds
+            a file. Nothing was written.
 
             Server 20.0.0 and later, `error.code` 400: `custom_fields` on an
             entry type other than `password` and `custom`, or an element the
@@ -8246,13 +8275,12 @@ components:
         category:
           type: string
           description: |
-            Category label. From Server 20.0.0 on, saving a folder with a
-            category the database's category list does not already hold adds it
-            to that list (see `listDatabaseCategories`): the value is trimmed
-            for the list, a blank one adds nothing, the match ignores letter
-            case so another spelling of a name already in the list changes
-            nothing, and no route here removes a name from the list. The folder keeps
-            the value exactly as it was sent.
+            Category label. From Server 20.0.0 on, the value is stored
+            trimmed, a blank one means no category, and a name the database's
+            category list (see `listDatabaseCategories`) holds in another
+            letter case takes the list's spelling; saving a folder with a
+            category the list does not hold adds it to that list, and no
+            route here removes a name from the list.
         tags:
           type: string
           description: Comma-separated tag list
@@ -8444,13 +8472,12 @@ components:
         category:
           type: string
           description: |
-            Category label. From Server 20.0.0 on, saving an entry with a
-            category the database's category list does not already hold adds it
-            to that list (see `listDatabaseCategories`): the value is trimmed
-            for the list, a blank one adds nothing, the match ignores letter
-            case so another spelling of a name already in the list changes
-            nothing, and no route here removes a name from the list. The entry keeps
-            the value exactly as it was sent.
+            Category label. From Server 20.0.0 on, the value is stored
+            trimmed, a blank one means no category, and a name the database's
+            category list (see `listDatabaseCategories`) holds in another
+            letter case takes the list's spelling; saving an entry with a
+            category the list does not hold adds it to that list, and no
+            route here removes a name from the list.
         tags:
           type: string
           description: Comma-separated tag list
@@ -10025,9 +10052,12 @@ components:
                 rather than `error.code == 400`), `4007` (`PD_ERRCODE_ICON_ASSIGNMENT` --
                 `image_custom` / `image_index` / `image_name` in `createEntry`,
                 `updateEntry`, `createFolder` or `updateFolder` do not name a usable icon,
-                nothing was written) and `4008` (`PD_ERRCODE_ICON_IMAGE` -- `data` in
-                `uploadDatabaseIcon` is not a usable PNG), all with HTTP `400` (`4007` and
-                `4008`: Server 20.0.0 and later); `4012`
+                nothing was written), `4008` (`PD_ERRCODE_ICON_IMAGE` -- `data` in
+                `uploadDatabaseIcon` is not a usable PNG) and `4009`
+                (`PD_ERRCODE_ENTRY_TYPE_NOT_ALLOWED` -- `createEntry`, or an `updateEntry`
+                that changes the entry's `type`, names a type the database's policies do
+                not allow, nothing was written), all with HTTP `400` (`4007` to `4009`:
+                Server 20.0.0 and later); `4012`
                 (`PD_ERRCODE_2FA_EMAIL_SEND_FAILED` -- e-mail two-factor
                 authentication, the verification e-mail cannot be sent) and `4013`
                 (`PD_ERRCODE_2FA_EMAIL_MISSING` -- e-mail two-factor authentication, no
@@ -11822,6 +11852,27 @@ components:
               type: boolean
           additionalProperties:
             type: boolean
+        data_policy:
+          type: object
+          description: |
+            The rules the database sets for its entries, the same for every
+            user of the database: `database`, its id in lower case, and
+            `root`, by setting id, `content.entry_types.allowed` (the `type`
+            words of the entries the database takes) and the password rules
+            of its entries (`secret.password.*`), each in the form of a
+            setting of the policy bundle. A setting that nothing sets is
+            absent and resolves to its product default: without
+            `content.entry_types.allowed` every type is allowed. A push that
+            creates an entry, or changes an entry's type, into a type the set
+            does not hold is rejected `policy`. Absent where the server cannot
+            read the database's policies at the moment: the app then applies
+            the product's defaults. Written after `audit` and before `reveal`
+          properties:
+            database:
+              type: string
+            root:
+              type: object
+              additionalProperties: true
         reveal:
           type: object
           description: |

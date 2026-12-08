@@ -158,6 +158,7 @@ Some responses add members to `error`. `459` and `460` from `POST /auth/login` c
     | `4006` | `400` | `PD_ERRCODE_TOTP_ENTRY_TYPE` | Entry `totp` write: the entry's type cannot carry a one-time code written over REST |
     | `4007` | `400` | `PD_ERRCODE_ICON_ASSIGNMENT` | Entry or folder `POST` / `PATCH`: `image_custom`, `image_index` and `image_name` do not name a usable icon; nothing was written |
     | `4008` | `400` | `PD_ERRCODE_ICON_IMAGE` | `POST /databases/{db}/icons`: `data` is not a usable PNG |
+    | `4009` | `400` | `PD_ERRCODE_ENTRY_TYPE_NOT_ALLOWED` | Entry `POST`, or a `PATCH` that changes the entry's `type`: the database's policy **Allowed entry types** does not allow that type; nothing was written (see [Allowed Entry Types](entries.md#allowed-entry-types)) |
     | `4012` | `401` | `PD_ERRCODE_2FA_EMAIL_SEND_FAILED` | Login: e-mail two-factor authentication is required, but the server cannot send the verification e-mail |
     | `4013` | `401` | `PD_ERRCODE_2FA_EMAIL_MISSING` | Login: e-mail two-factor authentication is required, but the account has no e-mail address |
     | `4015` | `401` | `PD_ERRCODE_ALREADY_SIGNED_IN` | Login (`POST /auth/login`, `POST /auth/webauthn/complete`): the account is signed in elsewhere: the server's **Second sign-in of the same user** policy refuses another session, or the account has a Server Manager session; only after the credential, and the second factor where one is asked, was accepted. Not counted towards the IP lockout or against the account |
