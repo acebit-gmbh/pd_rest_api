@@ -18,6 +18,7 @@ The per-object routes (folders, entries, search and the others) stay as they are
 | [`GET /v2.0/databases/{db}/entries/{id}/history`](#history), and the same under `folders` | A record's history, as a list |
 | [`GET /v2.0/databases/{db}/entries/{id}/history/{item}`](#history) and [`POST /v2.0/databases/{db}/entries/{id}/history`](#history), and the same under `folders` | Old versions of a record, with their values |
 | [`POST /v2.0/databases/{db}/entries/{id}/reveal`](#reveal-a-value) | One password or other protected value of an entry, at the moment the user uses it, recorded in the audit trail |
+| [`POST /v2.0/databases/{db}/entries/{id}/release`](#release-for-a-sign-in) | The protected sign-in of the Password Depot client for Windows; over REST always refused, `403` `client` |
 | [`PUT /v2.0/databases/{db}/blobs/{blob}`](#upload-a-chunk) | Upload one chunk of a document's content |
 | [`GET /v2.0/databases/{db}/blobs/{blob}`](#download-chunks) | Download the chunks of a document's content |
 | [`POST /v2.0/databases/{db}/lease`](#ask-for-a-lease) | Ask for, or renew, the lease of an offline copy of the database |
@@ -682,6 +683,31 @@ Where the database's `audit.log_secret_access` is `true`, the use is recorded in
 
 ---
 
+## Release for a Sign-in
+
+```
+POST /v2.0/databases/{db}/entries/{id}/release
+```
+
+This route belongs to the protected sign-in of the Password Depot client for Windows: a sign-in for a user who may use an entry but may not read its password. Over REST the server releases no value. A request that passes the [database gate](#the-database-gate), the opened database, the rate and the body's form is refused `403` with the word `client`, and the refusal is recorded in the audit trail as a refused "Secret released for sign-in" of the entry, with the cause `client` and the surface `rest`; where the server cannot record it, it answers `503` `not served`. A mirror server answers the same and records the refusal in its own audit trail.
+
+Nothing else changes for an app of the channel's REST routes: [Open a Database](#open-a-database) ignores a member `release` and answers `release_secret` `null`.
+
+### Errors
+
+| Status | Word | When |
+|--------|------|------|
+| `400` | `malformed` | The body or a member is not of its form, or the body's `entry` names another id than `{id}` |
+| `403` | `client` | Every request that passes the steps above: the server releases no value over REST |
+| `404` | `not found` | The [database gate](#the-database-gate) |
+| `409` | `no session` | The database is not opened in this REST session |
+| `413` | | A body above 4096 bytes, refused before it is read, without `word` |
+| `429` | `rate limited` | More than 10 requests in 10 seconds in the REST session; `Retry-After` and `error.retry_after` |
+| `503` | `not served` | The database cannot be served at the moment, or the refusal could not be recorded |
+| `503` | `busy` | The server does not take requests at the moment, or the request waited out its turn |
+
+---
+
 ## Document Chunks
 
 A document's content, a certificate entry's files and an attachment travel apart from the record, as chunks of their stored, encrypted form; the record holds the reference. The server never opens a chunk: it checks a chunk's form and stores or returns its bytes. An app uploads the chunks first and then pushes the record that names them. Both routes need an opened database and count together against 64 requests a second in the REST session (`429` `rate limited` beyond it, with `Retry-After` and `error.retry_after`).
@@ -1035,6 +1061,7 @@ A refused channel request answers the published [error object](overview.md#error
 | `offline not allowed` | `403` | The user may keep no offline copy of this database | Report what the copy holds, tell the user, remove the copy |
 | `second factor required` | `403` | A second factor is required for an offline copy and no stated way holds one | Ask the user for a second factor and state the ways again |
 | `unlock method not allowed` | `403` | A stated way to unlock an offline copy is not allowed for this user | Ask the user for an allowed way and state the ways again |
+| `client` | `403` | A [release](#release-for-a-sign-in) over REST, where the server releases no value | Nothing: the route belongs to the Password Depot client for Windows |
 | `reason required` | `403` | A reveal, or a request for history items of an app that declared `reveal`, without the reason the database asks for | Ask the user for a reason, then send the request again with it |
 | `read only mirror` | `403` | An editing hint on a [mirror server](mirror.md#the-client-channel-on-a-mirror-server), where the database is read-only; `error.principal` names the primary server's address for clients | Nothing: the database takes no changes there |
 | `not found` | `404` | The [database gate](#the-database-gate) | Open the database again at the backoff; see Access lost |
@@ -1052,7 +1079,7 @@ A refused channel request answers the published [error object](overview.md#error
 | `rate limited` | `429` | A rate bound, or too many requests of the REST session waiting | After `retry_after` |
 | `failed` | `500` | A failure on the server | Backoff |
 | `not in this version` | `501` | A request this server does not serve | Hide the feature (below) |
-| `not served` | `503` | The database or its history cannot be served at the moment -- a database also while the server converts its permissions, and on a mirror server where it holds no copy it can serve now --, a request for history items or a reveal cannot be recorded in the audit trail, the server's disk for uploads is nearly full, an upload on a mirror server, or no lease can be issued now | Backoff |
+| `not served` | `503` | The database or its history cannot be served at the moment -- a database also while the server converts its permissions, and on a mirror server where it holds no copy it can serve now --, a request for history items, a reveal or the refusal of a release cannot be recorded in the audit trail, the server's disk for uploads is nearly full, an upload on a mirror server, or no lease can be issued now | Backoff |
 | `busy` | `503` | The server does not take requests at the moment, a heavy task holds the database, the request waited out its turn, or a mirror server brings its copy of the database up to date from the primary server | Backoff |
 | `renew at the principal` | `503` | A lease or a report of an offline copy sent to a [mirror server](mirror.md#the-client-channel-on-a-mirror-server) | Keep the copy; renew its lease and report at the primary server |
 
@@ -1088,11 +1115,12 @@ On a channel request the app knows, `501` with the word `not in this version` me
 | A fetch, history items | At most 1000 ids |
 | Open databases | At most 64 per REST session |
 | REST sessions | At most 32 per account (see [Sessions](authentication.md#sessions)) |
-| A request body | A push at most 16 MiB, an uploaded chunk at most 1 048 628 bytes, a report of an offline copy at most 256 KiB, a lease request at most 4096 bytes, a reveal at most 4096 bytes, every other channel route at most 1 MB -- above it `413` before the body is read, without `word`; the body of [Open a Database](#open-a-database) at most 4096 bytes (`400` `malformed`) |
+| A request body | A push at most 16 MiB, an uploaded chunk at most 1 048 628 bytes, a report of an offline copy at most 256 KiB, a lease request at most 4096 bytes, a reveal and a release each at most 4096 bytes, every other channel route at most 1 MB -- above it `413` before the body is read, without `word`; the body of [Open a Database](#open-a-database) at most 4096 bytes (`400` `malformed`) |
 | Waiting for the turn | At most 10 seconds (`503` `busy`); at most 4 requests waiting (`429` `rate limited`, `retry_after` `1`) |
 | Editing hints | 20 per 10 seconds per REST session; renewed every 60 seconds, lapsing after 180 seconds |
 | History | 20 list and item requests together per 10 seconds per REST session |
 | Reveals | 30 per 10 seconds per REST session |
+| Releases | 10 per 10 seconds per REST session |
 | Chunks | 64 uploads and downloads together per second per REST session; a frame 52 to 1 048 628 bytes; a chunk size 64 KiB to 1 MiB; a content at most 64 MiB; at most 1 MiB of frames per download |
 | Uploads | Per user, 128 MiB in at most 256 uploads on a database and 256 MiB on the server, each counted at its declared size and at least one chunk; an upload lives 24 hours after its last chunk and at most 72 hours after its first |
 | A database's size | At most 4 GiB, its documents included |

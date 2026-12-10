@@ -5982,6 +5982,53 @@ paths:
         "503":
           $ref: "#/components/responses/ChannelUnavailable"
 
+  /databases/{db}/entries/{entry_id}/release:
+    parameters:
+      - $ref: "#/components/parameters/ClientIdentityHeader"
+      - $ref: "#/components/parameters/DatabaseIdPath"
+      - $ref: "#/components/parameters/EntryIdPath"
+    post:
+      operationId: channelReleaseForSignIn
+      tags:
+        - Client Channel
+      summary: The protected sign-in of the Windows client; refused over REST
+      description: |
+        Server 20.0.0 and later. This route belongs to the protected
+        sign-in of the Password Depot client for Windows, and over REST the
+        server releases no value: a request that passes the database gate,
+        the opened database, 10 requests per 10 seconds per REST session
+        (`429` `rate limited`) and the body's form (at most 4096 bytes)
+        answers `403` `client`, and the refusal is recorded in the audit
+        trail; where the server cannot record it, `503` `not served`. See
+        Client Channel in the API reference.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "400":
+          $ref: "#/components/responses/ChannelBadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ChannelForbidden"
+        "404":
+          $ref: "#/components/responses/ChannelNotFound"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+        "409":
+          $ref: "#/components/responses/ChannelConflict"
+        "413":
+          $ref: "#/components/responses/ChannelPayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/ChannelTooManyRequests"
+        "500":
+          $ref: "#/components/responses/ChannelFailed"
+        "503":
+          $ref: "#/components/responses/ChannelUnavailable"
+
   /databases/{db}/folders/{folder_id}/history:
     parameters:
       - $ref: "#/components/parameters/ClientIdentityHeader"
@@ -6984,7 +7031,8 @@ components:
         change nothing in the database; `read only mirror`: an editing
         hint on a mirror server, with `error.principal`; `reason required`:
         a reveal, or a request for history items of an app that declared
-        `reveal`, without the reason the database asks for. Without `word`: a
+        `reveal`, without the reason the database asks for; `client`: a
+        release, which the server does not serve over REST. Without `word`: a
         request other than a `GET` on a mirror server, before the token,
         except the routes of the client channel, a step of a sign-in and
         the logout; every request on a server that hands over to its mirror
