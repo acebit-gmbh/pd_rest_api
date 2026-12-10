@@ -99,7 +99,7 @@ Server 20.0.0 keeps the v2.0 routes and fields listed under Server 19.x and make
 - `db_admins` names users and groups, is changed only by a server administrator or by an owner of the database who holds the Database Administrator role, and an owner stays on it; `db_owners` names the owners
 - the list of permissions is ordered by `id`, and a permission's `id` is not always a UUID
 - a change of a permission or of `db_admins` that cannot be recorded in the audit trail answers `503`, and the permission or the list is not changed (see [Changing `db_admins`](api-reference/databases.md#changing-db_admins) for a request that also changes other members)
-- the server removes a permission, or a part of one, one year after it ended, and the parts that name an entry or folder deleted for good (emptied from the recycle bin): they are no longer listed or returned, and a permission whose every part was removed answers `404`
+- the server removes a permission, or a part of one, one year after it ended, the parts that name an entry or folder deleted for good (emptied from the recycle bin), and the permissions of a user or group that was deleted: they are no longer listed or returned, and a permission whose every part was removed answers `404`
 - `custom_fields` elements carry `id`, `type` and `secret`; a write matches each element to a field the entry has, by `id` first, and keeps that field's type; `custom_fields` on an entry other than `password` and `custom` answers `400` unless it changes nothing
 - the full representation of an entry of every type but `encrypted_file` carries `custom_fields`: for the types other than `password` and `custom` the custom fields the entry holds besides its type's values, read-only there -- sent back as a `GET` returned it, the list is accepted and changes nothing
 - an entry's `expires_at` names a calendar day and is answered as midnight UTC of that day, whatever the server's time zone; a write takes the date part as written, in its own offset
@@ -705,6 +705,10 @@ See [Authorization](api-reference/permissions.md#authorization).
 #### Deleting a User Who Owns a Database (Behavior Change)
 
 `DELETE /admin/users/{id}` does not delete a user who is the only owner of a database -- the only one whose ownership has no end date: it answers `409` with a message that names the database, and nothing is changed. Make someone else an owner of that database first. The user's own private database is the exception: it is deleted with the user where the server is set to delete private databases with their accounts, and otherwise stays without an owner; a server administrator can take it over in the Server Manager. See [Delete User](api-reference/users.md#delete-user-admin).
+
+#### Permissions of a Deleted User or Group Are Removed (Behavior Change)
+
+When a user or group is deleted -- with `DELETE /admin/users/{id}`, `DELETE /admin/groups/{id}`, in the Server Manager or by a directory synchronization --, the server removes its permissions in each database on its own and records each removal in the audit trail: shortly after the deletion, or, in a database the server has not opened since it started, shortly after it next opens it. Once removed, they are no longer listed or returned, and `GET` or `PATCH` of such a permission's `id` answers `404`. A permission of a user or group the server does not know, but that was not deleted, stays. See [Permissions](api-reference/permissions.md).
 
 #### `db_admins` Lists Who Administers the Database (Behavior Change)
 
