@@ -117,6 +117,8 @@ A database the gate admits the user to appears in the user's database list and o
 
 **Access lost while a database is open.** A user whose last permission inside the database ends keeps the database open: the next pull shows a changed `access_gen`, the app reconciles, the records the user no longer sees leave, and the database stays open, empty. Losing access to the database itself -- every permission that opens the database, or the database -- answers `404` with the word `not found` to the app's next request for the database. The app then opens the database again after 1, 2 and 4 seconds; where these three attempts in a row answer `not found`, the access is lost. One that succeeds ends the check, and the app goes on as before. Once the access is lost, the app sends nothing more for that database and tells the user that the database is no longer available, with one text for every cause, and what is lost: the changes it could not send. The user confirms, and the app closes the database and wipes what it held of it.
 
+**Access lost for an offline copy.** *Server 20.0.0 and later, where the server serves [offline copies](#offline-copies).* Where the request of [Open a Database](#open-a-database) names the `writer` id of an offline copy of this database that the server issued to this user, the gate's `404` `not found` also carries `error.server` after `word`: the server's own id, the text `server` names in the answer of Open a Database and in the copy's lease. Where `error.server` is the server the copy's lease names, the answer counts for the copy as the answer to an open database does: the app runs the check above, and once the access is lost it tells the user -- counting the changes and the reports the copy can no longer send -- and removes the copy once the user confirms. Every other `404` `not found` names no server: for another user naming that `writer` id, for a `writer` id without a copy of the database, for a body that does not read, and on a [mirror server](mirror.md). At sign-in, for every copy the app keeps for this user at this server whose database `GET /databases` leaves out, the app opens the database with the copy's `writer` id and `field_key` to learn whether the access is lost. It never concludes so from the list alone: a database whose permissions the server converts is left out of the list too, and answers `503` `not served`.
+
 ---
 
 ## Open a Database
@@ -227,7 +229,7 @@ Without `field_key`. Closes the database in this REST session -- its field key w
 | Status | Word | When |
 |--------|------|------|
 | `400` | `malformed` | The body, the key, `field_key_epoch`, `writer` or `reveal` as above; `end` with a `field_key` |
-| `404` | `not found` | The [database gate](#the-database-gate) |
+| `404` | `not found` | The [database gate](#the-database-gate); for the holder of an offline copy of the database, with `error.server` (see [The Database Gate](#the-database-gate)) |
 | `409` | `writer of another principal` | The `writer` id was first used on this database by another user |
 | `409` | `in use by an older client` | An older client that does not use the channel holds the database open; try again later |
 | `409` | `too many sessions` | The REST session holds 64 open databases; close one first |
@@ -792,9 +794,13 @@ database in memory alone, as every app of the channel does without `offline`.
 **What an app that keeps a copy does.** After a completed pull it asks for a lease; it keeps the lease's `bundle` as
 it is and applies it while no session is open; it renews the lease before half its period has passed, and once it has
 expired for a lease the server cut short; it sends `offline_since` with the first push of the work done offline; it
-reports what was done in the copy at the next connection, before it pushes and pulls again. `offline.allowed` `false`
-and `offline.lease` `revoked` are the two answers that remove a copy: the app sends what the copy still holds, tells
-the user and removes it. A copy opens offline only for the user it was made for.
+reports what was done in the copy at the next connection, before it pushes and pulls again. Three things remove a
+copy. `offline.lease` `revoked` -- also a lease or a push refused `revoked` --: the app sends no change of the copy,
+only its [report](#report-what-was-done-in-a-copy) of what was done in it, tells the user that its unsent changes are
+lost and removes it. `offline.allowed` `false` -- also a lease refused `offline not allowed` --: the app pushes what
+the copy still holds and sends its report first, then tells the user and removes it. A lost access to the database
+(see [The Database Gate](#the-database-gate)): the app tells the user what is lost and removes the copy once the user
+confirms. A copy opens offline only for the user it was made for.
 
 ### Ask for a Lease
 
@@ -988,6 +994,12 @@ event: keep it and send it again at the [backoff](#words).
   answered `recorded` or `known`; any other answer -- an error, no answer, an `outcome` it does not know -- means that
   the copy is not made, and its events are dropped; their counters stay used and are never sent again. Where the
   session answer announces no `offline`, no such copy is made while the session is open.
+- **An export to a file or a print made while the session is open.** An app that exports entries to a file or prints
+  them while its session is open reports it the same way, before it reads the entries: `event` `export` with
+  `channel` `file`, or `event` `print` with `channel` `print`, no `time`, one event per 256 entries, with the user's
+  `reason` where the app asks for one. It makes the export or the print only once every event is answered `recorded`
+  or `known`; any other answer means that it is not made. A [mirror server](mirror.md) answers `503`
+  `renew at the principal`: an export or a print waits until the app is connected to the primary server.
 - Report before you push and pull again, and before you remove a revoked copy or a copy that is no longer allowed.
   A wait on this route holds back neither the pull nor a lease nor a later push.
 - Keep every event until it is answered. There is no bound on what a copy holds back; the user's confirmed removal of
@@ -1044,6 +1056,7 @@ A refused channel request answers the published [error object](overview.md#error
 - `error.word` is stable English and never localized: match it, never `message`, which is a text for people.
 - `error.retry_after`, where present, is the number of seconds to wait; the response then also carries `Retry-After`.
 - `error.principal`, with the word `read only mirror` alone: the primary server's address for clients, a text for display, or `null`.
+- `error.server`, with the word `not found` to [Open a Database](#open-a-database) alone, for the holder of an offline copy of the database: the server's own id (see [The Database Gate](#the-database-gate)).
 - Ignore members of `error` you do not know.
 - A pull's `reconcile`, a fetch's `missing` and `later` and a batch's outcome are answers, not errors: they come with `200`.
 

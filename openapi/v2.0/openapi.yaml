@@ -5505,7 +5505,11 @@ paths:
         `malformed`; the server keeps the key in memory only and clears the
         request body when the request ends. A member of the answer that is
         absent or `null` announces nothing: an app offers no feature it
-        does not announce. See Client Channel in the API reference.
+        does not announce. Where the server serves offline copies and
+        `writer` names an offline copy of the database that the server
+        issued to this user, a `404` `not found` carries `error.server`, the
+        server's own id, so that the app learns that its copy's access to
+        the database may be lost. See Client Channel in the API reference.
       requestBody:
         required: true
         content:
@@ -6372,8 +6376,12 @@ paths:
         app sends every event of it again. A server that serves no offline
         copies answers `501` `not in this version`; a mirror server answers
         `503` with the word `renew at the principal` and records nothing:
-        the app sends the events to the primary server. See Client Channel
-        in the API reference.
+        the app sends the events to the primary server. An app also reports
+        here a Save as, an export to a file or a print made while its
+        session is open, before it reads the entries, and makes it only once
+        every event is answered `recorded` or `known`; on a mirror server
+        it waits for the primary server. See Client Channel in the API
+        reference.
       requestBody:
         required: true
         content:
@@ -7052,7 +7060,9 @@ components:
       description: |
         `error.word` `not found`: the database does not exist, or the user
         may not open it -- one answer for every cause; the database is closed
-        in the REST session. `not visible`: an editing hint for an entry the
+        in the REST session; to `POST /databases/{db}/session` of the holder
+        of an offline copy of the database it names the server in
+        `error.server`. `not visible`: an editing hint for an entry the
         user may not see, or a reveal of a value the user may not read or
         that does not exist. A `404` without `word` is a route this server does
         not know: hide the feature.
@@ -11682,6 +11692,14 @@ components:
                 With `read only mirror` alone: the primary server's address
                 for clients, a text for display, or `null` where the mirror's
                 settings name none
+            server:
+              type: string
+              pattern: "^srv:[0-9a-f]{32}$"
+              description: |
+                With `not found` to `POST /databases/{db}/session` alone, where
+                the server serves offline copies and `writer` names an offline
+                copy of the database that the server issued to this user: the
+                server's own id, as `server` in the session answer names it
 
     ChannelAccess:
       type: object
