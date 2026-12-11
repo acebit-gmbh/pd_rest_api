@@ -28,6 +28,24 @@ Each entry and folder has an `icon` field that names one of them - always `ico0.
 
 **Fallback chain.** Show the `database_icon` image when the field is not `null` and the image can be fetched; otherwise the standard icon named by `icon`; otherwise your client's own symbol for the item's `type`.
 
+### Links to Entries and Folders
+
+*Server 20.0.0 and later.* A link to an entry or a folder of a server database is a path outside the API version prefix, which the Password Depot client for Windows creates with its **Copy link** command:
+
+```
+https://<YOUR_SERVER>:8714/link/{database_id}/{item_id}
+```
+
+`database_id` is the `id` of the database and `item_id` the `id` of the entry or folder, each a UUID in lower case without braces. **No authentication is required** for this path.
+
+**Example:** `https://<YOUR_SERVER>:8714/link/3f2b8c1e-5a7d-4e9b-9c21-6d0f4a8b7e12/9a4e1c77-2b3d-4f8a-b6e5-0c1d2e3f4a5b`
+
+- **`GET`** answers `302 Found` with `Location: pd-server://<server name>:<port>/link/{database_id}/{item_id}`, an address that Password Depot opens: once the user has signed in, it selects the entry or folder, where the user has access to it. `<server name>` is the server's own name -- the server name in its settings, or the computer's DNS host name where none is set -- and `<port>` the port Password Depot clients connect to; the server builds the address from the two ids alone, whatever host name the request was sent to. The answer has no body (`Content-Length: 0`) and carries `Cache-Control: no-store` and `X-Robots-Tag: noindex`.
+- **Nothing is looked up.** The server does not check whether the database or the item exists or who may see it, so its answer is the same in every case, and the request is not recorded in the audit trail. The link grants no access: Password Depot opens the database as the signed-in user, and that user's permissions decide whether the entry or folder is shown.
+- **Only this exact form.** Any other path under `/link/` answers `400 Bad Request`: an id with upper-case letters or braces, a missing or an additional segment, a trailing slash, a query string (an empty `?` included) and a percent-encoded character alike.
+- **`GET` only.** `POST`, `PUT`, `PATCH`, `DELETE` and `HEAD` answer `405 Method Not Allowed` with `Allow: GET`. `OPTIONS` is answered as a CORS preflight, as on every path.
+- **Mirror servers** answer the same way, with their own name and port in the address.
+
 ## Authentication
 
 All endpoints require an `Authorization: Bearer <token>` header, **except**:
@@ -70,7 +88,7 @@ All responses are returned as **JSON** with native types:
 
 ### Cache Headers
 
-Every API response includes the headers `Cache-Control: no-store` and `Pragma: no-cache`. This applies to all `/v2.0` and `/v1.0` endpoints, `/file` and `/temp` downloads, `OPTIONS` preflight responses, and JSON error responses. API responses can carry plaintext secrets (entry passwords, shared-secret values, second-password-decrypted fields), so they must never be written to a shared or browser disk cache. The shared-link HTML page (`GET /shared/...`) uses the slightly stricter `Cache-Control: no-cache, no-store`. These headers do not change any status code or response body.
+Every API response includes the headers `Cache-Control: no-store` and `Pragma: no-cache`. This applies to all `/v2.0` and `/v1.0` endpoints, `/file` and `/temp` downloads, the [links to entries and folders](#links-to-entries-and-folders) (`GET /link/...`), `OPTIONS` preflight responses, and JSON error responses. API responses can carry plaintext secrets (entry passwords, shared-secret values, second-password-decrypted fields), so they must never be written to a shared or browser disk cache. The shared-link HTML page (`GET /shared/...`) uses the slightly stricter `Cache-Control: no-cache, no-store`. These headers do not change any status code or response body.
 
 ## Pagination
 
@@ -211,7 +229,7 @@ Some responses add members to `error`. `459` and `460` from `POST /auth/login` c
 | `DELETE` | Remove a resource | `204 No Content` |
 
 !!! note "Unsupported methods"
-    *Server 20.0.0 and later:* `HEAD /file/<icon>` answers as `GET` does -- the status, `Content-Type`, `Content-Length` and the other headers -- without the body (see [Entry Icons](#entry-icons)). `HEAD` on every `/v2.0/` route, and on `/temp/` and `/shared/` paths, answers `405 Method Not Allowed` with `Allow: GET, POST, PUT, PATCH, DELETE, OPTIONS`, before any authentication, and `HEAD` on a `/v1.0/` path answers `410`. `PUT` on `/v2.0/databases/{db}/entries` and `/v2.0/databases/{db}/entries/{id}` answers `405` with `Allow: GET, POST, DELETE, PATCH`; `PUT` is taken by [`.../entries/{id}/content`](entries.md#upload-document-content) alone.
+    *Server 20.0.0 and later:* `HEAD /file/<icon>` answers as `GET` does -- the status, `Content-Type`, `Content-Length` and the other headers -- without the body (see [Entry Icons](#entry-icons)). `HEAD` on every `/v2.0/` route, and on `/temp/` and `/shared/` paths, answers `405 Method Not Allowed` with `Allow: GET, POST, PUT, PATCH, DELETE, OPTIONS`, before any authentication, and `HEAD` on a `/v1.0/` path answers `410`. `HEAD` on a `/link/` path answers `405` with `Allow: GET` (see [Links to Entries and Folders](#links-to-entries-and-folders)). `PUT` on `/v2.0/databases/{db}/entries` and `/v2.0/databases/{db}/entries/{id}` answers `405` with `Allow: GET, POST, DELETE, PATCH`; `PUT` is taken by [`.../entries/{id}/content`](entries.md#upload-document-content) alone.
 
     The server responds with `405 Method Not Allowed` for any method outside the table above, per [RFC 7231 §4.1](https://datatracker.ietf.org/doc/html/rfc7231#section-4.1). If you receive a HEAD response with `Content-Length: 0`, that is the spec-compliant result of the server returning a 405 plus Indy stripping the body (HEAD responses MUST NOT include a message body, per [RFC 7231 §4.3.2](https://datatracker.ietf.org/doc/html/rfc7231#section-4.3.2)). `OPTIONS` is supported only as a CORS preflight -- it returns `204 No Content` with an empty body and the standard CORS headers.
 

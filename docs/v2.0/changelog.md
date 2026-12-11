@@ -289,6 +289,16 @@ A mirror server keeps a copy of its primary server's databases and configuration
 
 **Client guidance:** show the server's text on these answers, keep the user's unsaved input and pending changes, and do not retry on your own; send changes, shared links and requests made with long-lived API tokens to the primary server. A browser application on another origin cannot read a refusal of a request that needs a CORS preflight; a `GET` with no token, such as `GET /auth/oidc`, carries the text. See [Mirror Servers](api-reference/mirror.md).
 
+#### Links to Entries and Folders
+
+`GET /link/{database_id}/{item_id}`, on the REST port and outside the API version prefix, is the page behind a link to an entry or a folder, which the Password Depot client for Windows creates with its **Copy link** command: `https://<server>:<REST port>/link/{database_id}/{item_id}`, where `database_id` is the database's `id` and `item_id` the entry's or folder's `id`, each a UUID in lower case without braces.
+
+- **A redirect to Password Depot.** The page needs no authentication and answers `302 Found` with `Location: pd-server://<server name>:<port>/link/{database_id}/{item_id}` -- the server's own name, the port Password Depot clients connect to and the two ids, nothing else from the request. Password Depot opens the address and, once the user has signed in, selects the entry or folder where the user has access to it. The answer has no body and carries `Cache-Control: no-store` and `X-Robots-Tag: noindex`. A mirror server answers the same way, with its own name and port.
+- **Nothing is looked up.** The answer is the same whether or not the database or the item exists, the link grants no access, and the request is not recorded in the audit trail.
+- **Only the exact form, only `GET`.** Any other path under `/link/` -- upper-case letters in an id, braces, a trailing slash, a query string, a percent-encoded character -- answers `400`, and `POST`, `PUT`, `PATCH`, `DELETE` and `HEAD` answer `405` with `Allow: GET`.
+
+**Client guidance:** build a link from the ids the API returns, written in lower case: an item another client created can carry that client's letter case. Read nothing about an entry or a folder from the page's answer. See [Links to Entries and Folders](api-reference/overview.md#links-to-entries-and-folders).
+
 ### Authentication and Sessions
 
 #### Disabled Accounts Refused on Every Request (Behavior Change)

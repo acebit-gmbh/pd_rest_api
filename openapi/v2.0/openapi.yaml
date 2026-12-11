@@ -215,10 +215,11 @@ info:
 
     Every response includes `Cache-Control: no-store` and `Pragma: no-cache`
     (on all `/v2.0` and `/v1.0` endpoints, `/file` and `/temp` downloads,
-    `OPTIONS` preflight, and JSON error responses). API responses can carry
-    plaintext secrets and must never be written to a shared or browser disk
-    cache. The shared-link HTML page (`GET /shared/...`) uses the slightly
-    stricter `Cache-Control: no-cache, no-store`.
+    `/link` redirects, `OPTIONS` preflight, and JSON error responses). API
+    responses can carry plaintext secrets and must never be written to a
+    shared or browser disk cache. The shared-link HTML page
+    (`GET /shared/...`) uses the slightly stricter
+    `Cache-Control: no-cache, no-store`.
 
     Server 20.0.0 and later: the policy routes (`adminGetServerPolicy` and
     the others under the `Admin - Policies` tag) answer the revision of a
@@ -245,7 +246,9 @@ info:
       `Allow: GET, POST, PUT, PATCH, DELETE, OPTIONS`, before
       authentication, and so do `/temp/` and `/shared/` paths; `HEAD` on a
       `/v1.0/` path answers `410`, and `HEAD /file/<icon>` (outside this
-      document's base path) answers as `GET` does, without the body.
+      document's base path) answers as `GET` does, without the body;
+      `HEAD` on a `/link/` path (also outside the base path) answers `405`
+      with `Allow: GET`.
     - `403 Forbidden` -- a disabled client platform: error.code 4036 for
       Android, 403 for other platforms (Server 20.0.0 and later).
     - `403 Forbidden` -- a client version below the server's Minimum client
