@@ -184,8 +184,9 @@ info:
     (`PD_ERRCODE_ITEM_LOCKED` -- `deleteEntry`, `deleteFolder`,
     `updateEntry`, `moveEntry`, `updateFolder`, `moveFolder` or
     `uploadDocumentContent`: the item, or on `deleteFolder` something inside
-    the folder, is being edited by another user; nothing was deleted, moved
-    or written, Server 20.0.0 and later), `4036`
+    the folder, is locked for editing by another user's app (the Windows
+    client locks no item); nothing was deleted, moved or written, Server
+    20.0.0 and later), `4036`
     (`PD_ERRCODE_ANDROID_DISABLED` -- the Android client is disabled, at login,
     on OIDC discovery or on authenticated requests, Server 20.0.0 and later),
     `4037` (`PD_ERRCODE_CLIENT_OUTDATED` -- the client's declared version
@@ -901,10 +902,10 @@ paths:
         Earlier servers applied the body key by key and kept whatever had
         already been written, the second-password change included.
 
-        Server 20.0.0 and later: while another user has the folder checked
-        out, this call answers `403` with `error.code` `4035` and nothing is
-        written; it is the first check once the body has been read. A folder
-        update needs update permission alone.
+        Server 20.0.0 and later: while another user's app holds the folder
+        locked for editing, this call answers `403` with `error.code` `4035`
+        and nothing is written; it is the first check once the body has been
+        read. A folder update needs update permission alone.
       parameters:
         - $ref: "#/components/parameters/DatabaseIdPath"
         - $ref: "#/components/parameters/FolderId"
@@ -968,8 +969,8 @@ paths:
             password returns `error.code` `4030`
             (`PD_ERRCODE_SECOND_PASSWORD_READ_ONLY`); nothing was written.
             `error.code` 4035 (`PD_ERRCODE_ITEM_LOCKED`, Server 20.0.0 and
-            later): the folder is being edited by another user; nothing was
-            written. Offer to try again later.
+            later): the folder is locked for editing by another user's app;
+            nothing was written. Offer to try again later.
           content:
             application/json:
               schema:
@@ -991,8 +992,11 @@ paths:
         with it.
 
         The folder, and everything inside it, must be free: when another
-        user is editing any of them the folder stays where it is and the
-        answer is `403` with `error.code` `4035`.
+        user's app holds any of them locked for editing, the folder stays
+        where it is and the answer is `403` with `error.code` `4035`. Only
+        an app that locks an item while its user edits it, an older client
+        that does not use the client channel, sets such a lock; the Windows
+        client does not lock items.
 
         Server 20.0.0 and later: the folder is deleted, in both modes, only
         when the caller may see (use permission) and delete every sub-folder
@@ -1024,9 +1028,9 @@ paths:
         "403":
           description: |
             `error.code` 4035 (`PD_ERRCODE_ITEM_LOCKED`): the folder, or an
-            item inside it, is being edited by another user; nothing was
-            deleted, in either `mode` (Server 20.0.0 and later). Offer to try
-            again later.
+            item inside it, is locked for editing by another user's app;
+            nothing was deleted, in either `mode` (Server 20.0.0 and later).
+            Offer to try again later.
             `error.code` 4030 (`PD_ERRCODE_SECOND_PASSWORD_READ_ONLY`, Server
             20.0.0 and later): a delete that would destroy the folder --
             `mode=permanent`, or any mode while the database keeps no recycle
@@ -1330,8 +1334,9 @@ paths:
         read permission on the entry; without it the answer is `403`
         (`4033` when the body has a `totp` key), once the body has been read
         and before every other check on the entry, the second password
-        included. While another user has the entry checked out, the answer
-        is then `403` / `4035`, and nothing is written. `custom_fields` is the
+        included. While another user's app holds the entry locked for
+        editing, the answer is then `403` / `4035`, and nothing is written.
+        `custom_fields` is the
         complete list of the entry's fields: each element is matched to a
         field the entry has -- by `id`, otherwise by `name`, otherwise by its
         position where no element has an `id`; by `name` and by position only
@@ -1447,7 +1452,8 @@ paths:
             Server 20.0.0 and later: a plain `403` also when the caller holds
             update but not read permission on the entry (`4033` with a `totp`
             key), and `error.code` 4035 (`PD_ERRCODE_ITEM_LOCKED`) while
-            another user is editing the entry; nothing was written.
+            another user's app holds the entry locked for editing; nothing was
+            written.
           content:
             application/json:
               schema:
@@ -1472,8 +1478,11 @@ paths:
         later); without `mode` the entry is moved to the recycle bin, where
         it keeps its id and can be restored.
 
-        The entry must be free: when another user is editing it, it stays
-        where it is and the answer is `403` with `error.code` `4035`.
+        The entry must be free: when another user's app holds it locked for
+        editing, it stays where it is and the answer is `403` with
+        `error.code` `4035`. Only an app that locks an item while its user
+        edits it, an older client that does not use the client channel, sets
+        such a lock; the Windows client does not lock items.
       parameters:
         - $ref: "#/components/parameters/DatabaseIdPath"
         - $ref: "#/components/parameters/EntryId"
@@ -1497,9 +1506,9 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           description: |
-            `error.code` 4035 (`PD_ERRCODE_ITEM_LOCKED`): the entry is being
-            edited by another user; nothing was deleted, in either `mode`
-            (Server 20.0.0 and later). Offer to try again later.
+            `error.code` 4035 (`PD_ERRCODE_ITEM_LOCKED`): the entry is locked
+            for editing by another user's app; nothing was deleted, in either
+            `mode` (Server 20.0.0 and later). Offer to try again later.
             `error.code` 4030 (`PD_ERRCODE_SECOND_PASSWORD_READ_ONLY`, Server
             20.0.0 and later): the entry is protected by a second password;
             nothing was deleted, in either `mode`.
@@ -1529,9 +1538,9 @@ paths:
         - Entries
       summary: Move an entry to a different folder
       description: |
-        Server 20.0.0 and later: while another user has the entry checked
-        out, the answer is `403` with `error.code` `4035` and the entry stays
-        where it is.
+        Server 20.0.0 and later: while another user's app holds the entry
+        locked for editing, the answer is `403` with `error.code` `4035` and
+        the entry stays where it is.
       parameters:
         - $ref: "#/components/parameters/DatabaseIdPath"
         - $ref: "#/components/parameters/EntryId"
@@ -1557,7 +1566,8 @@ paths:
             (`PD_ERRCODE_SECOND_PASSWORD_READ_ONLY`, Server 20.0.0 and later):
             the entry is protected by a second password. `error.code` 4035
             (`PD_ERRCODE_ITEM_LOCKED`, Server 20.0.0 and later): the entry is
-            being edited by another user. The entry stays where it is.
+            locked for editing by another user's app. The entry stays where it
+            is.
           content:
             application/json:
               schema:
@@ -4664,10 +4674,10 @@ paths:
         - Folders
       summary: Move a folder to a different parent
       description: |
-        Server 20.0.0 and later: while another user has the folder checked
-        out, the answer is `403` with `error.code` `4035` and the folder
-        stays where it is. The move weighs the folder it moves, not the
-        items inside it.
+        Server 20.0.0 and later: while another user's app holds the folder
+        locked for editing, the answer is `403` with `error.code` `4035` and
+        the folder stays where it is. The move weighs the folder it moves,
+        not the items inside it.
       requestBody:
         required: true
         content:
@@ -4689,8 +4699,8 @@ paths:
           description: |
             `error.code` 403: no permission to move the folder.
             `error.code` 4035 (`PD_ERRCODE_ITEM_LOCKED`, Server 20.0.0 and
-            later): the folder is being edited by another user. The folder
-            stays where it is.
+            later): the folder is locked for editing by another user's app.
+            The folder stays where it is.
           content:
             application/json:
               schema:
@@ -4804,8 +4814,10 @@ paths:
         For a certificate, replaces only the selected public/private part.
         Encrypted-file entries have no binary content here (400). The usual
         update permission, policy, seal and second-password checks apply.
-        Uploads through a link answer 409. An entry being edited by another user
-        answers 403 with error.code 4035. Body is the raw file bytes, maximum
+        Uploads through a link answer 409. An entry that another user's app
+        holds locked for editing answers 403 with error.code 4035; an entry
+        open for editing in the Windows client does not. Body is the raw
+        file bytes, maximum
         64 MiB per selected part. Content-Length: 0 stores empty content.
         Certificate metadata comes from PEM/DER public-file data only; other
         formats remain stored as opaque bytes. The `Content-Disposition`
@@ -4870,9 +4882,9 @@ paths:
             or incorrect current second password (error.code 4031). Legacy
             second-password protection that REST cannot verify answers plain
             error.code 403; do not retry by prompting for a password.
-            `error.code` 4035 (`PD_ERRCODE_ITEM_LOCKED`): the entry is being
-            edited by another user; nothing was written (Server 20.0.0 and
-            later). Offer to try again later.
+            `error.code` 4035 (`PD_ERRCODE_ITEM_LOCKED`): the entry is locked
+            for editing by another user's app; nothing was written (Server
+            20.0.0 and later). Offer to try again later.
             `error.code` 4030 (`PD_ERRCODE_SECOND_PASSWORD_READ_ONLY`, Server
             20.0.0 and later): the entry is protected by a second password and
             cannot be changed; nothing was written.
@@ -10183,10 +10195,11 @@ components:
                 `updateEntry` needs read permission on the entry, Server 20.0.0 and later),
                 `4034` (`PD_ERRCODE_ICON_QUOTA` -- `uploadDatabaseIcon`: the database
                 cannot hold another icon, Server 20.0.0 and later), `4035`
-                (`PD_ERRCODE_ITEM_LOCKED` -- `deleteEntry`, `deleteFolder` or
+                (`PD_ERRCODE_ITEM_LOCKED` -- `deleteEntry`, `deleteFolder`,
+                `updateEntry`, `moveEntry`, `updateFolder`, `moveFolder` or
                 `uploadDocumentContent`: the item, or something inside the folder, is
-                being edited by another user; nothing was deleted or written, Server
-                20.0.0 and later), `4036` (`PD_ERRCODE_ANDROID_DISABLED` -- the
+                locked for editing by another user's app; nothing was deleted, moved or
+                written, Server 20.0.0 and later), `4036` (`PD_ERRCODE_ANDROID_DISABLED` -- the
                 Allowed client platforms policy refuses the Android client, for
                 the whole server or for the account, at login, on OIDC discovery
                 or on authenticated requests, Server 20.0.0 and later), `4037`

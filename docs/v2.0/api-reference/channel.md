@@ -514,7 +514,7 @@ Tells the other users of the database that the user is editing the entry `{id}`:
 
 - Renew the hint every 60 seconds while the user edits the entry. A hint lapses 180 seconds after its last renewal, and ends at `on: false` and with the REST session.
 - A hint belongs to this REST session alone; another session's hint on the same entry, of the same user or another, is its own.
-- The start of a hint is audited as the Windows client's lock of the entry is; a renewal writes nothing.
+- The start of a hint is audited as the start of an edit in the Windows client is; a renewal writes nothing.
 - An app receives no hints of other users over REST.
 
 ### Response

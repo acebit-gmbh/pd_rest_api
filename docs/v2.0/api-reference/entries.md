@@ -909,7 +909,7 @@ PATCH /v2.0/databases/{db}/entries/{id}
 
 Updates an existing entry. Include only the fields you want to update.
 
-*Server 20.0.0 and later.* The caller needs read permission on the entry as well as update permission. Without it the request answers `403` -- `403` / `4033` when the body has a `totp` key -- once the body has been read and before anything else about the entry is looked at, the second password included. While another user has the entry checked out, the request then answers `403` with `error.code` `4035` (`PD_ERRCODE_ITEM_LOCKED`) and the message "The item is being edited by another user.", and nothing is written. See [Order of checks](#order-of-checks).
+*Server 20.0.0 and later.* The caller needs read permission on the entry as well as update permission. Without it the request answers `403` -- `403` / `4033` when the body has a `totp` key -- once the body has been read and before anything else about the entry is looked at, the second password included. While another user's app holds the entry locked for editing, the request then answers `403` with `error.code` `4035` (`PD_ERRCODE_ITEM_LOCKED`) and the message "The item is being edited by another user.", and nothing is written; an entry open for editing in the Windows client is not locked and does not block the request. See [Order of checks](#order-of-checks).
 
 ### Path Parameters
 
@@ -1046,7 +1046,7 @@ Returns the compact representation of the updated entry.
 |--------|-------------|
 | `400 Bad Request` | Invalid fields (body `error.code` = `400`) -- (*Server 20.0.0 and later*) among them a type sub-object that is not a JSON object, a number that must be a whole number but is not one (see [Type-Specific Fields](#type-specific-fields)), a `purchase_date` or `birth_date` that is not an ISO 8601 date (see [Dates](#dates)), an `importance` other than `low`, `normal` and `high`, and a change into `encrypted_file` of an entry that holds values (see [Type](#type-type)) --, **or** a refused `totp` write (`error.code` = `4001` to `4006`, see [One-Time Code Settings](#one-time-code-settings)), **or** `image_*` keys that do not name a usable icon (`error.code` = `4007`, see [Assigning an Icon](#assigning-an-icon)), **or** (*Server 20.0.0 and later*) `custom_fields` that [Writing Custom Fields](#writing-custom-fields) refuses, **or** (*Server 20.0.0 and later*) a body that makes the entry a link, or changes the `linked_item` of a link, with a `linked_item` that is empty or names no entry of the database or an entry in the recycle bin (see [Link Targets](#link-targets)), **or** (*Server 20.0.0 and later*) a change of the `type` of a `passkey` that holds its key or of a `document` that holds a file (see [Type](#type-type)), **or** (*Server 20.0.0 and later*) a change into a `type` the database's policies do not allow (`error.code` = `4009`, see [Allowed Entry Types](#allowed-entry-types)) |
 | `401 Unauthorized` | Missing or invalid authentication token |
-| `403 Forbidden` | Insufficient permissions -- *Server 20.0.0 and later:* read as well as update permission on the entry --, a `totp` write on an entry that is sealed for you, `custom_fields` on such an entry of another type than `password`, `custom` and `encrypted_file` (see [Writing Custom Fields](#writing-custom-fields)), **or** legacy second-password protection that REST cannot verify on an `encrypted_file` or `certificate` entry (body `error.code` = `403`); a missing/incorrect `X-Second-Password` for a protected entry (`4031`); a `totp` write without read permission on the entry (`4033`); *Server 20.0.0 and later:* a protected entry, or an `X-New-Second-Password` that sets, changes or removes a second password (`4030`); the entry is being edited by another user (`4035`) |
+| `403 Forbidden` | Insufficient permissions -- *Server 20.0.0 and later:* read as well as update permission on the entry --, a `totp` write on an entry that is sealed for you, `custom_fields` on such an entry of another type than `password`, `custom` and `encrypted_file` (see [Writing Custom Fields](#writing-custom-fields)), **or** legacy second-password protection that REST cannot verify on an `encrypted_file` or `certificate` entry (body `error.code` = `403`); a missing/incorrect `X-Second-Password` for a protected entry (`4031`); a `totp` write without read permission on the entry (`4033`); *Server 20.0.0 and later:* a protected entry, or an `X-New-Second-Password` that sets, changes or removes a second password (`4030`); the entry is locked for editing by another user's app (`4035`) |
 | `404 Not Found` | Database or entry not found |
 | `501 Not Implemented` | `totp` sent for an entry of type `encrypted_file` or `certificate` |
 | `503 Service Unavailable` | *Server 20.0.0 and later.* The database is not available at the moment (see [Databases Not Available at the Moment](databases.md#databases-not-available-at-the-moment)), the server cannot read the database's policies at the moment to judge a change of the `type` (see [Allowed Entry Types](#allowed-entry-types)), or the change could not be written to the database; nothing is written. Try again later |
@@ -1142,13 +1142,13 @@ No response body. Both modes answer alike.
 |--------|-------------|
 | `400 Bad Request` | `mode` is neither `recycle` nor `permanent`; nothing is deleted. Default message: `The "mode" parameter accepts only "recycle" or "permanent".` |
 | `401 Unauthorized` | Missing or invalid authentication token |
-| `403 Forbidden` | Insufficient permissions (`error.code` `403`), **or** the entry is being edited by another user (`error.code` `4035`), **or** (*Server 20.0.0 and later*) the entry is protected by a second password (`error.code` `4030`, see [Second Password Protection](#second-password-protection)); nothing is deleted |
+| `403 Forbidden` | Insufficient permissions (`error.code` `403`), **or** the entry is locked for editing by another user's app (`error.code` `4035`), **or** (*Server 20.0.0 and later*) the entry is protected by a second password (`error.code` `4030`, see [Second Password Protection](#second-password-protection)); nothing is deleted |
 | `404 Not Found` | Database or entry not found |
 | `409 Conflict` | *Server 20.0.0 and later.* With `mode=permanent`: a backup is copying this database at the moment. Nothing is deleted. Try again in a moment |
 | `503 Service Unavailable` | *Server 20.0.0 and later.* The database is not available at the moment (see [Databases Not Available at the Moment](databases.md#databases-not-available-at-the-moment)), or the change could not be written to the database; nothing is deleted. Try again later |
 
-!!! note "An entry someone is editing is not deleted"
-    *Server 20.0.0 and later.* When the entry is checked out by another user, both modes answer `403` with `error.code` `4035` (`PD_ERRCODE_ITEM_LOCKED`) and the message "The item is being edited by another user."; the entry stays exactly as the request found it. Tell the two `403`s apart by the numeric `error.code`, never by the message, which follows the server's language: on `4035` the user can try again once the other user is done, on a plain `403` they cannot.
+!!! note "An entry locked for editing is not deleted"
+    *Server 20.0.0 and later.* When another user's app holds the entry locked for editing, both modes answer `403` with `error.code` `4035` (`PD_ERRCODE_ITEM_LOCKED`) and the message "The item is being edited by another user."; the entry stays exactly as the request found it. Only an app that locks an item while its user edits it, an older client that does not use the [client channel](channel.md), sets such a lock; the Windows client does not lock items, so an entry open for editing there does not block the request. Tell the two `403`s apart by the numeric `error.code`, never by the message, which follows the server's language: on `4035` the user can try again once the other user is done, on a plain `403` they cannot.
 
 ### Examples
 
@@ -1176,7 +1176,7 @@ POST /v2.0/databases/{db}/entries/{id}/move
 
 Moves an entry to a different folder within the same database.
 
-*Server 20.0.0 and later.* While another user has the entry checked out, the request answers `403` with `error.code` `4035` (`PD_ERRCODE_ITEM_LOCKED`) and the message "The item is being edited by another user.", and the entry stays where it is.
+*Server 20.0.0 and later.* While another user's app holds the entry locked for editing, the request answers `403` with `error.code` `4035` (`PD_ERRCODE_ITEM_LOCKED`) and the message "The item is being edited by another user.", and the entry stays where it is.
 
 ### Path Parameters
 
@@ -1232,7 +1232,7 @@ Returns the compact representation of the moved entry.
 |--------|-------------|
 | `400 Bad Request` | Invalid target folder |
 | `401 Unauthorized` | Missing or invalid authentication token |
-| `403 Forbidden` | Insufficient permissions (`error.code` `403`), **or** (*Server 20.0.0 and later*) the entry is protected by a second password (`error.code` `4030`, see [Second Password Protection](#second-password-protection)), **or** (*Server 20.0.0 and later*) the entry is being edited by another user (`error.code` `4035`); the entry stays where it is |
+| `403 Forbidden` | Insufficient permissions (`error.code` `403`), **or** (*Server 20.0.0 and later*) the entry is protected by a second password (`error.code` `4030`, see [Second Password Protection](#second-password-protection)), **or** (*Server 20.0.0 and later*) the entry is locked for editing by another user's app (`error.code` `4035`); the entry stays where it is |
 | `404 Not Found` | Database, entry, or target folder not found |
 | `503 Service Unavailable` | *Server 20.0.0 and later.* The database is not available at the moment (see [Databases Not Available at the Moment](databases.md#databases-not-available-at-the-moment)), or the change could not be written to the database; the entry stays where it is. Try again later |
 
@@ -1427,7 +1427,7 @@ Only these four members exist. `{}`, any other member, or a member of the wrong 
 2. `403` without update permission
 3. `400` when the body is not a JSON object
 4. `403` / `4033` without read permission on the entry (*Server 20.0.0 and later*; a body without a `totp` key gets a plain `403` here)
-5. `403` / `4035` when another user has the entry checked out (*Server 20.0.0 and later*)
+5. `403` / `4035` when another user's app holds the entry locked for editing (*Server 20.0.0 and later*)
 6. `403` / `4031` for a wrong or missing `X-Second-Password` on a protected entry; then a plain `403` for an `encrypted_file` or `certificate` entry with legacy second-password protection that REST cannot verify
 7. `400` / `4007` when the body carries `image_custom`, `image_index` or `image_name` and they do not name a usable icon (see [Assigning an Icon](#assigning-an-icon)); a body without these keys is not checked
 8. `403` when `X-New-Second-Password` is sent without the `second_pass` permission
@@ -1679,7 +1679,7 @@ These endpoints transfer raw binary data, not JSON. They support `document` entr
 
 For a certificate, `?part=public` selects the public file and `?part=private` selects the private file. Omitting `part` selects the public file. Any other nonempty certificate value answers `400`; a nonempty `part` on a document also answers `400`.
 
-A download requires read permission; an upload requires update permission. Database policies, seals, second passwords and recycle-bin restrictions continue to apply. A download through a link also checks the target's permissions, seal and second password. Uploading through a link answers `409` and leaves its content unchanged. An upload also answers `403` / `4035` when another user is editing the entry; nothing is written.
+A download requires read permission; an upload requires update permission. Database policies, seals, second passwords and recycle-bin restrictions continue to apply. A download through a link also checks the target's permissions, seal and second password. Uploading through a link answers `409` and leaves its content unchanged. An upload also answers `403` / `4035` when another user's app holds the entry locked for editing; nothing is written. An entry open for editing in the Windows client is not locked and does not block an upload.
 
 ### Get Document or Certificate Content {#get-document-content}
 
@@ -1820,7 +1820,7 @@ Returns the compact representation of the entry. The `document` or `certificate`
 |--------|-------------|
 | `400 Bad Request` | Entry has no supported binary content (including `encrypted_file`), the certificate `part` is invalid, or a document request includes a nonempty `part`; *Server 20.0.0 and later:* also when the content cannot be stored, with a message that names why, among them a database at its size limit for documents and a server disk that is nearly full; nothing is written |
 | `401 Unauthorized` | Missing or invalid authentication token |
-| `403 Forbidden` | Insufficient permissions, a seal/policy restriction, or a missing/incorrect current second password (`error.code` `4031`), or legacy second-password protection unavailable through REST (`error.code` `403`), or the entry is being edited by another user (`error.code` `4035`, *Server 20.0.0 and later*), or the entry is protected by a second password (`error.code` `4030`, *Server 20.0.0 and later*, see [Second Password Protection](#second-password-protection)); nothing is written |
+| `403 Forbidden` | Insufficient permissions, a seal/policy restriction, or a missing/incorrect current second password (`error.code` `4031`), or legacy second-password protection unavailable through REST (`error.code` `403`), or the entry is locked for editing by another user's app (`error.code` `4035`, *Server 20.0.0 and later*), or the entry is protected by a second password (`error.code` `4030`, *Server 20.0.0 and later*, see [Second Password Protection](#second-password-protection)); nothing is written |
 | `404 Not Found` | Database or entry not found, or the entry is in the recycle bin |
 | `409 Conflict` | Upload attempted through a link |
 | `411 Length Required` | The request carries a `Transfer-Encoding` header, whether or not it also sends a `Content-Length`. Refused before the body is read and before authentication; the connection is closed. A request that carries both headers answers `411`, not the `413` below (*Server 20.0.0 and later*) |
