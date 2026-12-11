@@ -276,7 +276,10 @@ info:
       before authentication and before the CORS headers are added, and the
       connection is closed, so a browser reports a network error.
       `uploadDatabaseIcon` reports its own, smaller limits as a regular JSON
-      error with `error.code` `4131`.
+      error with `error.code` `4131`. Server 20.0.0 and later:
+      `uploadDocumentContent` also answers a body larger than the
+      database's `attachment_max_size` as a regular JSON error with
+      `error.code` `413`, once the body is read.
     - `429 Too Many Requests` -- IP-lockout triggered by repeated failed
       logins. Includes a `Retry-After` header (seconds).
     - `501 Not Implemented` -- Server 20.0.0 and later: every request for the
@@ -4816,6 +4819,13 @@ paths:
         Without a filename, a new certificate part uses public.crt or
         private.key; an existing part keeps its name. Empty uploaded files
         have a descriptor with size 0; an absent part is null.
+        Server 20.0.0 and later: a body larger than the database's
+        `attachment_max_size` (see `getDatabase`) answers 413 with
+        error.code 413 and a message that names the limit; a body of
+        exactly that size is stored. Where the server cannot read the
+        limit at the moment, an upload that is not empty answers 503. An
+        empty body is never refused by the limit. Nothing is written on
+        either answer.
       parameters:
         - name: Content-Disposition
           in: header
@@ -4881,7 +4891,23 @@ paths:
         "411":
           $ref: "#/components/responses/LengthRequired"
         "413":
-          $ref: "#/components/responses/PayloadTooLarge"
+          description: |
+            `Content-Length` above 64 MiB, refused before the body is read,
+            with no CORS headers, and the connection is closed (as
+            `PayloadTooLarge` describes). Server 20.0.0 and later: also a
+            body larger than the database's `attachment_max_size`, answered
+            once the body is read as a regular JSON error with `error.code`
+            413 and a message that names the limit; nothing was written.
+            Check the file's size against `attachment_max_size` before the
+            upload, and match the status and code, never the message.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: 413
+                  message: "The file is larger than the maximum size of an attachment in this database (64 KB). The content was not saved."
         "503":
           $ref: "#/components/responses/DatabaseUnavailable"
 
@@ -8046,6 +8072,27 @@ components:
                 Whether the server's approvers - the users and groups the
                 policy setting `shared_secret.approvers` lists - can also be
                 named as approvers of this database's shared secrets.
+            attachment_max_size:
+              type: integer
+              format: int64
+              minimum: 0
+              maximum: 67108864
+              nullable: true
+              readOnly: true
+              description: |
+                Server 20.0.0 and later, in the answers of `getDatabase` and
+                `adminGetDatabase` only: the largest file, in bytes, that
+                `uploadDocumentContent` takes in this database - the policy
+                **Maximum size of an attachment**
+                (`content.attachment.max_size`): the database's own value,
+                which cannot go above a value the server enforces, or the
+                server's value where the database sets none; `67108864`
+                (64 MiB) where nothing sets it, and `0` where no file can be
+                added. A larger upload answers `413`. `null` where the server
+                cannot read the limit at the moment: an upload that is not
+                empty then answers `503`. Absent on older servers. Check a
+                file's size against it before the upload.
+              example: 67108864
 
     # --- Recycle bin ---
     DatabaseRecycleBinCapability:

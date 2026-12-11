@@ -15,6 +15,7 @@ The database object uses different representations depending on scope and contex
 
 - **Client scope** and **admin list** responses return a **compact representation**: `id`, `name`, `description`, `updated_at`, `icons`, `recycle_bin`.
 - **Admin detail** responses (`GET /v2.0/admin/databases/{id}`) return the **full representation** with all fields.
+- *Server 20.0.0 and later:* [Get Database](#get-database) and [Get Database (Admin)](#get-database-admin) also carry `attachment_max_size`; see [Attachment Size Limit](#attachment-size-limit).
 
 | Field | Type | Writable | Description |
 |-------|------|:--------:|-------------|
@@ -32,6 +33,7 @@ The database object uses different representations depending on scope and contex
 | `updated_at` | string (ISO 8601) | No | Last modification timestamp |
 | `icons` | object | No | [Database icon](icons.md) capability of this database for the current caller, in every representation and both scopes - see [Icons Capability](#icons-capability). Absent on servers older than 20.0.0 |
 | `recycle_bin` | object | No | [Recycle bin](recyclebin.md) capability of this database for the current caller, in every representation and both scopes - see [Recycle Bin Capability](#recycle-bin-capability). Absent on servers older than 20.0.0 |
+| `attachment_max_size` | integer or null | No | The largest file, in bytes, that an upload of document or certificate content takes in this database; `null` where the server cannot read the limit at the moment. In [Get Database](#get-database) and [Get Database (Admin)](#get-database-admin) only - see [Attachment Size Limit](#attachment-size-limit). Absent on servers older than 20.0.0 |
 
 !!! warning "Field-Level Authorization"
     The `disabled`, `db_supervisors`, and `include_server_supervisors` fields can only be modified by users with database management permission (Server Administrators or Database Administrators for this database). `db_admins` can only be modified by a Server Administrator, or by an owner of the database who holds the Database Administrator role. If an unauthorized user attempts to change these fields, the server returns `403 Forbidden`.
@@ -79,6 +81,22 @@ Every database object - client and admin scope, list and detail, compact and ful
 | `can_manage` | boolean | Whether the current caller may see and act on the items **other** people deleted in this database. Everyone always sees what they deleted themselves, whatever this field says; restoring and destroying still need the rights described under [Recycle Bin](recyclebin.md) |
 
 Like `icons`, this object is on every database object, but only `can_manage` describes the **current caller** on **this one** database, so it can differ from one database to the next within the same session. `enabled` and `keep` are a server-wide setting and read the same on every database of a server. `can_manage` is `true` for a server administrator, and for a user who administers this database -- whom its `db_admins` lists, directly or through a group --; for everyone else it is `false`, an administrator of another database included. Read `can_manage` from here rather than deriving it from a role, and read `enabled` before you tell a user that a deletion can be undone. See [Recycle Bin](recyclebin.md) for the endpoints and for what a caller finds in the bin.
+
+### Attachment Size Limit
+
+*Server 20.0.0 and later.*
+
+[Get Database](#get-database) and [Get Database (Admin)](#get-database-admin) carry `attachment_max_size`, the largest file, in bytes, that [Upload Document or Certificate Content](entries.md#upload-document-content) takes in this database: a document's file, or one file of a certificate. The lists of databases, and the answers of [Create Database (Admin)](#create-database-admin) and [Update Database (Admin)](#update-database-admin), do not carry it.
+
+The limit is the policy **Maximum size of an attachment** (`content.attachment.max_size`), set for the server or for the database in the Server Manager. The database's own value applies, but it cannot go above a value the server enforces; where the database sets none, the server's value applies (see the states `default` and `enforced` under [Policy Documents](policies.md#policy-documents)). It is at most `67108864` (64 MiB), and `67108864` where nothing sets it. At `0` no file can be added: only an empty upload is taken.
+
+| Value | What it means |
+|-------|---------------|
+| an integer | An upload of more bytes answers `413` with `error.code` `413` and a message that names the limit, such as "The file is larger than the maximum size of an attachment in this database (64 KB). The content was not saved."; nothing is written. A file of exactly this size is taken |
+| `null` | The server cannot read the database's limit at the moment. An upload that is not empty answers `503`, and nothing is written; try again later |
+| absent | The server is older than 20.0.0 |
+
+Check a file's size against `attachment_max_size` before you upload it: the server reads the whole body before it answers `413`. An administrator can change the policy at any time, and the server judges each upload by the limit in force when it arrives: read the value again when the user opens the database rather than keeping it for the whole session. Where the value is `null` or absent, check only the route's own maximum of 64 MiB; the server still judges the upload. Match the status and `error.code`, never the message, which is localizable.
 
 ---
 
@@ -215,7 +233,8 @@ Returns details of a specific database that the user has access to. Returns the 
         "enabled": true,
         "keep": 1000,
         "can_manage": false
-    }
+    },
+    "attachment_max_size": 67108864
 }
 ```
 
@@ -582,7 +601,8 @@ Returns the **full representation** of a specific database, including size, entr
         "enabled": true,
         "keep": 1000,
         "can_manage": false
-    }
+    },
+    "attachment_max_size": 67108864
 }
 ```
 

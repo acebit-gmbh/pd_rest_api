@@ -295,7 +295,7 @@ In a `POST` or `PATCH` body the sub-object must be a JSON object: a string, a nu
 
 !!! info "Document Entry Restrictions"
     - Document entries **cannot** have a second password (`has_second_pass` is always `false`).
-    - Maximum document content size is **64 MB**.
+    - Maximum document content size is **64 MB**, or from Server 20.0.0 the smaller limit that the database's `attachment_max_size` names (see [Attachment Size Limit](databases.md#attachment-size-limit)).
     - The [recycle-bin rules](recyclebin.md) also apply to documents: a recycled entry is inaccessible through its normal routes until restored; permanent deletion destroys it.
     - Use the [Document Content](#get-document-content) endpoints to download or upload the binary content.
 
@@ -1781,6 +1781,8 @@ Raw binary content of the file. Maximum size: **64 MiB per upload**. A certifica
 
 *Server 20.0.0 and later:* a database takes new content until its size reaches 4 GiB, its documents included; deleted content counts until the database has been cleaned up. The server also keeps 1 GiB free on the disk that holds its databases. An upload that would take a database past that size, or the disk below that free space, is refused with `400`; the message names which. Nothing is written and the entry keeps its content. An empty upload is not refused.
 
+*Server 20.0.0 and later:* each upload is also judged by the database's size limit per file, the policy **Maximum size of an attachment**, which [Get Database](databases.md#attachment-size-limit) names in `attachment_max_size`. The size judged is the length of the body, which is what the server stores. A body of more bytes than the limit answers `413` with `error.code` `413` and a message that names the limit, for example "The file is larger than the maximum size of an attachment in this database (64 KB). The content was not saved."; a body of exactly the limit is taken. Where the server cannot read the database's limit at the moment, the upload answers `503`. In both cases nothing is written and the entry keeps its content; an empty upload is not refused. The server reads the whole body before it answers, so check the file's size before you send it.
+
 For a new certificate part, omitting the filename uses `public.crt` or `private.key`; replacing a part without a filename keeps its existing name. An uploaded empty file with a name has a descriptor with `size: 0`, whereas an absent certificate part is `null`.
 
 The body must state its size in a `Content-Length` header. The server refuses a request that carries a `Transfer-Encoding` header, whether or not it also sends a `Content-Length`, with `411 Length Required`, while the request headers are being read - the body is never read and the connection is closed. `curl -T file`, `curl --data-binary @file` and `Invoke-WebRequest -InFile` send a length and are unaffected; `curl -T -` (stdin) and .NET `StreamContent` over a non-seekable stream do not. See the overview's [HTTP status codes](overview.md#http-status-codes) for the full rule and the client-side workarounds.
@@ -1822,8 +1824,8 @@ Returns the compact representation of the entry. The `document` or `certificate`
 | `404 Not Found` | Database or entry not found, or the entry is in the recycle bin |
 | `409 Conflict` | Upload attempted through a link |
 | `411 Length Required` | The request carries a `Transfer-Encoding` header, whether or not it also sends a `Content-Length`. Refused before the body is read and before authentication; the connection is closed. A request that carries both headers answers `411`, not the `413` below (*Server 20.0.0 and later*) |
-| `413 Payload Too Large` | `Content-Length` exceeds 64 MB. The request is refused before the body is read |
-| `503 Service Unavailable` | *Server 20.0.0 and later.* The database is not available at the moment (see [Databases Not Available at the Moment](databases.md#databases-not-available-at-the-moment)), or the content could not be written to the database; nothing is written. Try again later |
+| `413 Payload Too Large` | `Content-Length` exceeds 64 MB. The request is refused before the body is read. *Server 20.0.0 and later:* also a body larger than the database's size limit per file (`attachment_max_size`), answered once the body is read as a regular JSON error with `error.code` `413` and a message that names the limit; nothing is written |
+| `503 Service Unavailable` | *Server 20.0.0 and later.* The database is not available at the moment (see [Databases Not Available at the Moment](databases.md#databases-not-available-at-the-moment)), the server cannot read the database's size limit per file at the moment, or the content could not be written to the database; nothing is written. Try again later |
 
 #### Example
 

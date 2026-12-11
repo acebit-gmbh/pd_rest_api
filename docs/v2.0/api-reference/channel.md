@@ -1019,7 +1019,9 @@ is recorded there; keep every event and send it to the primary server).
 ### Records in the Audit Trail
 
 The audit trail (`GET /admin/audit`) holds the records an offline copy writes, with the signed-in account as the
-actor and the database as the target; on a REST connection the channel is `rest`:
+actor and the database as the target -- but a `977` record of an event that names exactly one entry has that entry
+as its target, by its id and its path in the database, or by its id alone where the server finds no such entry in
+the database, and names the database in its details; on a REST connection the channel is `rest`:
 
 | Kind | What it records |
 |:----:|-----------------|
