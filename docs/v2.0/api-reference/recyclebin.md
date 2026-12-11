@@ -248,7 +248,7 @@ No response body. The item is out of the bin: its own [entry](entries.md) or [fo
 DELETE /v2.0/databases/{db}/recyclebin/{id}
 ```
 
-Destroys one item in the recycle bin. A folder is destroyed with everything that went into the bin with it. This cannot be undone.
+Destroys one item in the recycle bin. A folder is destroyed with everything that went into the bin with it. This cannot be undone. Where the database asks for a reason before anything is deleted, the request needs the user's reason in `X-PD-Reason` (see [A Reason for Reading or Deleting](entries.md#users-reason)).
 
 A folder is destroyed only when you may see (use permission) and delete every sub-folder and entry inside it, at any depth. Otherwise the request answers `403` with the message "The folder contains an item you may not delete; nothing has been deleted.", and the folder stays in the bin as it was -- the rule [Delete Folder](folders.md#delete-folder) applies as well.
 
@@ -258,6 +258,12 @@ A folder is destroyed only when you may see (use permission) and delete every su
 |-----------|------|----------|-------------|
 | `db` | string (UUID) | Yes | Database ID |
 | `id` | string (UUID) | Yes | Id of the item in the recycle bin |
+
+### Request Headers
+
+| Header | Required | Description |
+|--------|----------|-------------|
+| `X-PD-Reason` | Conditional | Base64 of the UTF-8 text of the user's reason. Required where the database's `audit.reason.delete` is `true`; see [A Reason for Reading or Deleting](entries.md#users-reason) |
 
 ### Response
 
@@ -269,8 +275,10 @@ No response body.
 
 | Status | `error.code` | Meaning |
 |:------:|:------------:|---------|
+| `400` | `400` | `X-PD-Reason` holds no reason; nothing is destroyed |
 | `401` | `401` | Not authenticated |
 | `403` | `403` | You may not destroy this item, or the item is a folder that holds an item you may not see or may not delete; it stays in the bin |
+| `403` | `403` | With `error.word` `reason required`: no `X-PD-Reason` where the database asks for a reason before anything is deleted; the item stays in the bin. Ask the user for a reason and send the request again with it |
 | `403` | `4030` | The item is an entry protected by a second password, or a folder that holds one; it stays in the bin (see [Second Password Protection](entries.md#second-password-protection)) |
 | `404` | `404` | The id is not in this database's recycle bin, or it is an item you may not see; the database does not exist or is not accessible to you; a server older than 20.0.0 |
 | `409` | `409` | *Server 20.0.0 and later.* A backup is copying this database at the moment; nothing is destroyed. Try again in a moment |
@@ -302,6 +310,8 @@ DELETE /v2.0/databases/{db}/recyclebin
 
 Destroys every item in the database's recycle bin that the caller can see **and may delete** -- the caller's own deletions, and everybody's when [`can_manage`](#who-sees-what) is `true`. An item the caller may not see, or may not delete, is left in the bin, and so is a folder that holds such an item (see [Delete Item](#delete-item)); the call answers `204` all the same. This cannot be undone.
 
+Where the database asks for a reason before anything is deleted, the request needs the user's reason in `X-PD-Reason`, also when the bin is empty (see [A Reason for Reading or Deleting](entries.md#users-reason)).
+
 **All or nothing.** The server weighs every item first and then destroys all the items the caller may destroy in one change of the database: when the call answers an error, nothing was destroyed and the bin is as it was. An entry protected by a second password, and a folder that holds one, stay in the bin as an item the caller may not delete does (see [Second Password Protection](entries.md#second-password-protection)).
 
 ### Path Parameters
@@ -309,6 +319,12 @@ Destroys every item in the database's recycle bin that the caller can see **and 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `db` | string (UUID) | Yes | Database ID |
+
+### Request Headers
+
+| Header | Required | Description |
+|--------|----------|-------------|
+| `X-PD-Reason` | Conditional | Base64 of the UTF-8 text of the user's reason. Required where the database's `audit.reason.delete` is `true`; see [A Reason for Reading or Deleting](entries.md#users-reason) |
 
 ### Response
 
@@ -320,8 +336,10 @@ No response body. An empty bin answers `204` as well, so the call is safe to rep
 
 | Status | `error.code` | Meaning |
 |:------:|:------------:|---------|
+| `400` | `400` | `X-PD-Reason` holds no reason; nothing was destroyed |
 | `401` | `401` | Not authenticated |
 | `403` | `403` | The database accepts no changes at the moment; nothing was destroyed |
+| `403` | `403` | With `error.word` `reason required`: no `X-PD-Reason` where the database asks for a reason before anything is deleted, whatever the bin holds; nothing was destroyed. Ask the user for a reason and send the request again with it |
 | `404` | `404` | Database not found or not accessible to you. Also the answer of a server older than 20.0.0 |
 | `409` | `409` | *Server 20.0.0 and later.* A backup is copying this database at the moment; nothing is destroyed. Try again in a moment |
 | `405` | `405` | Method other than `GET` or `DELETE` (`Allow: GET, DELETE`) |

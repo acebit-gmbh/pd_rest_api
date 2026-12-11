@@ -601,6 +601,56 @@ A link (`is_link: true`) shows data of the entry it points to (`linked_item`): i
 
     Its row in [List Children](folders.md#list-children-navigation), [Search](search.md) and the [recycle bin](recyclebin.md) carries `has_second_pass` `true`, `has_otp` `false` and the `totp` state `hidden`: ask for the second password before you read the entry. Like every entry protected by a second password, it cannot be changed: [Update Entry](#update-entry) answers `403` / `4030`. It cannot be shared: [Create Secret](secrets.md#create-secret) answers `400` for it and for a link to one, as for every entry protected by a second password.
 
+### A Reason for Reading or Deleting {#users-reason}
+
+*Server 20.0.0 and later.* A database can ask for the user's reason before a password or another protected value of an entry is shown, and before anything is deleted. An administrator turns this on in the Server Manager with the policies **Ask for a reason before revealing a secret value** (`audit.reason.reveal`) and **Ask for a reason before deleting** (`audit.reason.delete`); a reason for deleting is also asked where the database's own setting to ask for one when deleting is on. The `audit` member of [Get Database](databases.md#get-database) says which of them a database asks for (see [Audit Settings](databases.md#audit-settings)).
+
+| Setting | Requests that need the reason |
+|---------|-------------------------------|
+| `audit.reason.reveal` | [Get Entry](#get-entry) -- the full representation, which carries the password and the other values, of a link too -- and [Get One-Time Code](#get-one-time-code) |
+| `audit.reason.delete` | [Delete Entry](#delete-entry) and [Delete Folder](folders.md#delete-folder), in both modes, and the recycle bin's [Delete Item](recyclebin.md#delete-item) and [Empty Recycle Bin](recyclebin.md#empty-recycle-bin) |
+
+No other request needs a reason. Lists, children, search and the answers of create, update and move carry no protected value, and the content of a document or a certificate ([Get Document or Certificate Content](#get-document-content)) is read without one. The routes of the [client channel](channel.md) keep their own rule: a reveal there carries the reason in its body.
+
+**Sending the reason.** The reason travels in a request header, which the CORS preflight allows:
+
+| Header | Description |
+|--------|-------------|
+| `X-PD-Reason` | Base64 of the UTF-8 text of the user's reason, in the standard alphabet with its `=` padding and on one line; at most 2732 characters. Send it once |
+
+Once decoded, a reason has 1 to 512 characters -- an emoji or another character that takes two UTF-16 code units counts as one -- and none of them is a control character (a line break and a tab included), a line or paragraph separator, a character that changes the direction of the text, or an invisible formatting character such as a zero-width space or a byte order mark. For example, the reason "Ticket 4711: password rotation" is sent as `X-PD-Reason: VGlja2V0IDQ3MTE6IHBhc3N3b3JkIHJvdGF0aW9u`.
+
+**No reason.** Where the setting is `true`, a request listed above without `X-PD-Reason` answers `403` with `error.code` `403` and `error.word` `reason required`, and nothing is read out or deleted:
+
+```json
+{
+  "error": {
+    "code": 403,
+    "message": "Please give a reason. This database asks for one before a password or another protected value is shown.",
+    "word": "reason required"
+  }
+}
+```
+
+A delete is refused with the message "Please give a reason. This database asks for one before anything is deleted." A read is refused as a whole: the server never answers the entry with its values left out. Match `error.word`, never the message, which may be translated. The refusal keeps `error.code` `403`, so the word is what tells it apart from a missing permission.
+
+**A header that holds no reason.** On the requests listed above, an `X-PD-Reason` that is empty, sent twice, longer than 2732 characters, not Base64 of UTF-8 text, or a text outside the rule above answers `400` with `error.code` `400` and the message "The reason is not valid. A reason has 1 to 512 characters and no line breaks.", whether the setting is `true` or not, before the caller's rights are checked. Other requests do not read the header.
+
+**Order of checks.** The caller's rights on the item come first -- for a read also its seal; for a delete also the check of an item that another user's app holds locked for editing (`4035`) and, for a folder, the rights on everything in it --, so a caller without them is refused as before. The reason comes next, and then the check of a second password (`4031` for a read, `4030` for a delete) and the other checks. [Empty Recycle Bin](recyclebin.md#empty-recycle-bin) asks for the reason before it looks at the bin, so it asks for one whatever the bin holds, also when the bin is empty.
+
+**The audit trail.** The reason given becomes the reason of the request's record in the audit trail -- the entry access of a read or of a one-time code, the delete of an entry or a folder, and the records of the recycle bin's Delete Item and Empty Recycle Bin --, in place of the text the server writes there otherwise. So the audit shows the user's reason with the entry, as it does for the Password Depot client for Windows. A reason sent where the setting is `false` is recorded as well. A read refused for a missing reason is recorded as a failed entry access.
+
+**Where the settings cannot be read.** Where the server cannot read a database's audit settings at the moment, it takes all of them as `true`: `audit` shows them so, and every request listed above needs a reason until the settings can be read again.
+
+**What an app does.**
+
+1. Read `audit` with [Get Database](databases.md#get-database) each time the user opens a database.
+2. Where `audit.reason.reveal` is `true`, ask the user for a reason before you read an entry's full representation or its one-time code, and send it in `X-PD-Reason`. Where `audit.reason.delete` is `true`, ask for it in the confirmation of a delete, of destroying an item of the recycle bin and of emptying the bin.
+3. On `403` with `error.word` `reason required` -- an administrator turned a setting on after the app read `audit`, or the server could not read the settings --, ask the user for a reason and send the request again with it.
+4. Treat a database without `audit`, on a server older than 20.0.0, as one that asks for no reason, and send no `X-PD-Reason` there: that server's CORS preflight does not allow the header. Treat a member of `audit` that is not a boolean as `true`.
+
+**Scripts and long-lived API tokens.** A request made with a [long-lived API token](authentication.md#token-lifetime), and a request of the admin scope, is judged like every other request. A script that reads entries or deletes in a database that asks for a reason must send one. It has nobody to ask, so give it a reason that names what it works for, such as the job or the ticket; the reason is recorded in the audit trail with the token's account. Long-lived API tokens cannot read one-time codes in any case.
+
 ---
 
 ## Get Entry
@@ -609,7 +659,7 @@ A link (`is_link: true`) shows data of the entry it points to (`linked_item`): i
 GET /v2.0/databases/{db}/entries/{id}
 ```
 
-Returns the **full representation** of a specific entry, including the password, comments, custom fields, and the ancestor `path` for breadcrumb navigation (see [Path / Breadcrumb](folders.md#path-breadcrumb)). If the entry is protected by a second password, the `X-Second-Password` header is required.
+Returns the **full representation** of a specific entry, including the password, comments, custom fields, and the ancestor `path` for breadcrumb navigation (see [Path / Breadcrumb](folders.md#path-breadcrumb)). If the entry is protected by a second password, the `X-Second-Password` header is required. *Server 20.0.0 and later:* where the database asks for a reason before a value is shown, the `X-PD-Reason` header is required too (see [A Reason for Reading or Deleting](#users-reason)).
 
 ### Path Parameters
 
@@ -623,6 +673,7 @@ Returns the **full representation** of a specific entry, including the password,
 | Header | Required | Description |
 |--------|----------|-------------|
 | `X-Second-Password` | Conditional | Base64-encoded. Required if the entry has a second password (`has_second_pass: true`) |
+| `X-PD-Reason` | Conditional | *Server 20.0.0 and later.* Base64 of the UTF-8 text of the user's reason. Required where the database's `audit.reason.reveal` is `true`; see [A Reason for Reading or Deleting](#users-reason) |
 
 ### Response
 
@@ -695,8 +746,9 @@ Returns the **full representation** of a specific entry, including the password,
 
 | Status | Description |
 |--------|-------------|
+| `400 Bad Request` | *Server 20.0.0 and later.* `X-PD-Reason` holds no reason (see [A Reason for Reading or Deleting](#users-reason)) |
 | `401 Unauthorized` | Missing or invalid authentication token |
-| `403 Forbidden` | Insufficient permissions, **or** legacy second-password protection that REST cannot verify on an `encrypted_file` or `certificate` entry (body `error.code` = `403`), **or** a missing/incorrect `X-Second-Password` for a protected entry - (*Server 20.0.0 and later*) also for an [entry of a converted database](#second-password-protection), read directly or through a link (body `error.code` = `4031`), **or** (*Server 20.0.0 and later*) such an entry that the server does not open here (body `error.code` = `4030`) |
+| `403 Forbidden` | Insufficient permissions, **or** legacy second-password protection that REST cannot verify on an `encrypted_file` or `certificate` entry (body `error.code` = `403`), **or** a missing/incorrect `X-Second-Password` for a protected entry - (*Server 20.0.0 and later*) also for an [entry of a converted database](#second-password-protection), read directly or through a link (body `error.code` = `4031`), **or** (*Server 20.0.0 and later*) such an entry that the server does not open here (body `error.code` = `4030`), **or** (*Server 20.0.0 and later*) no `X-PD-Reason` where the database asks for a reason before a value is shown (body `error.code` = `403`, `error.word` = `reason required`; see [A Reason for Reading or Deleting](#users-reason)) |
 | `429 Too Many Requests` | *Server 20.0.0 and later.* Too many wrong second passwords for an [entry of a converted database](#second-password-protection) in a short time; `Retry-After` gives the seconds to wait |
 | `404 Not Found` | Database or entry not found, **or** the entry is in the recycle bin, **or** (*Server 20.0.0 and later*) the id is an entry template's |
 | `503 Service Unavailable` | *Server 20.0.0 and later.* The database is not available at the moment (see [Databases Not Available at the Moment](databases.md#databases-not-available-at-the-moment)). Try again later |
@@ -741,6 +793,14 @@ Returns the **full representation** of a specific entry, including the password,
     curl -X GET "https://<server>:8714/v2.0/databases/a1b2c3d4-e5f6-7890-abcd-ef1234567890/entries/e1a2b3c4-d5e6-7890-abcd-ef1234567890" \
         -H "Authorization: Bearer <token>" \
         -H "X-Second-Password: $(echo -n 'mySecretPass' | base64)"
+    ```
+
+=== "curl (with a reason)"
+
+    ```bash
+    curl -X GET "https://<server>:8714/v2.0/databases/a1b2c3d4-e5f6-7890-abcd-ef1234567890/entries/e1a2b3c4-d5e6-7890-abcd-ef1234567890" \
+        -H "Authorization: Bearer <token>" \
+        -H "X-PD-Reason: $(printf '%s' 'Ticket 4711: password rotation' | base64 | tr -d '\n')"
     ```
 
 ---
@@ -1130,6 +1190,12 @@ Any other non-empty value answers `400` and deletes nothing; `mode=` with no val
 
 The presence of the [`recycle_bin`](databases.md#recycle-bin-capability) object on the database object is how a client detects that the server reads `mode` and serves the recycle-bin routes. When that object's `enabled` is `false`, the server keeps no recycle bin and a `recycle` delete removes the entry permanently -- the same thing the Windows client does under that setting. Read the capability before you tell a user that a deletion can be undone.
 
+### Request Headers
+
+| Header | Required | Description |
+|--------|----------|-------------|
+| `X-PD-Reason` | Conditional | *Server 20.0.0 and later.* Base64 of the UTF-8 text of the user's reason. Required where the database's `audit.reason.delete` is `true`; see [A Reason for Reading or Deleting](#users-reason) |
+
 ### Response
 
 `204 No Content`
@@ -1140,15 +1206,15 @@ No response body. Both modes answer alike.
 
 | Status | Description |
 |--------|-------------|
-| `400 Bad Request` | `mode` is neither `recycle` nor `permanent`; nothing is deleted. Default message: `The "mode" parameter accepts only "recycle" or "permanent".` |
+| `400 Bad Request` | `mode` is neither `recycle` nor `permanent`; nothing is deleted. Default message: `The "mode" parameter accepts only "recycle" or "permanent".` *Server 20.0.0 and later:* also an `X-PD-Reason` that holds no reason (see [A Reason for Reading or Deleting](#users-reason)) |
 | `401 Unauthorized` | Missing or invalid authentication token |
-| `403 Forbidden` | Insufficient permissions (`error.code` `403`), **or** the entry is locked for editing by another user's app (`error.code` `4035`), **or** (*Server 20.0.0 and later*) the entry is protected by a second password (`error.code` `4030`, see [Second Password Protection](#second-password-protection)); nothing is deleted |
+| `403 Forbidden` | Insufficient permissions (`error.code` `403`), **or** the entry is locked for editing by another user's app (`error.code` `4035`), **or** (*Server 20.0.0 and later*) the entry is protected by a second password (`error.code` `4030`, see [Second Password Protection](#second-password-protection)), **or** (*Server 20.0.0 and later*) no `X-PD-Reason` where the database asks for a reason before anything is deleted (`error.code` `403`, `error.word` `reason required`, see [A Reason for Reading or Deleting](#users-reason)); nothing is deleted |
 | `404 Not Found` | Database or entry not found |
 | `409 Conflict` | *Server 20.0.0 and later.* With `mode=permanent`: a backup is copying this database at the moment. Nothing is deleted. Try again in a moment |
 | `503 Service Unavailable` | *Server 20.0.0 and later.* The database is not available at the moment (see [Databases Not Available at the Moment](databases.md#databases-not-available-at-the-moment)), or the change could not be written to the database; nothing is deleted. Try again later |
 
 !!! note "An entry locked for editing is not deleted"
-    *Server 20.0.0 and later.* When another user's app holds the entry locked for editing, both modes answer `403` with `error.code` `4035` (`PD_ERRCODE_ITEM_LOCKED`) and the message "The item is being edited by another user."; the entry stays exactly as the request found it. Only an app that locks an item while its user edits it, an older client that does not use the [client channel](channel.md), sets such a lock; the Windows client does not lock items, so an entry open for editing there does not block the request. Tell the two `403`s apart by the numeric `error.code`, never by the message, which follows the server's language: on `4035` the user can try again once the other user is done, on a plain `403` they cannot.
+    *Server 20.0.0 and later.* When another user's app holds the entry locked for editing, both modes answer `403` with `error.code` `4035` (`PD_ERRCODE_ITEM_LOCKED`) and the message "The item is being edited by another user."; the entry stays exactly as the request found it. Only an app that locks an item while its user edits it, an older client that does not use the [client channel](channel.md), sets such a lock; the Windows client does not lock items, so an entry open for editing there does not block the request. Tell the two `403`s apart by the numeric `error.code`, never by the message, which follows the server's language: on `4035` the user can try again once the other user is done, on a plain `403` they cannot -- unless its `error.word` is `reason required`: then they can, with a reason (see [A Reason for Reading or Deleting](#users-reason)).
 
 ### Examples
 
@@ -1164,6 +1230,14 @@ No response body. Both modes answer alike.
     ```bash
     curl -X DELETE "https://<server>:8714/v2.0/databases/a1b2c3d4-e5f6-7890-abcd-ef1234567890/entries/c3d4e5f6-a7b8-9012-cdef-123456789012?mode=permanent" \
         -H "Authorization: Bearer <token>"
+    ```
+
+=== "curl (with a reason)"
+
+    ```bash
+    curl -X DELETE "https://<server>:8714/v2.0/databases/a1b2c3d4-e5f6-7890-abcd-ef1234567890/entries/c3d4e5f6-a7b8-9012-cdef-123456789012" \
+        -H "Authorization: Bearer <token>" \
+        -H "X-PD-Reason: $(printf '%s' 'Old account, replaced by ticket 4711' | base64 | tr -d '\n')"
     ```
 
 ---
@@ -1272,7 +1346,7 @@ Returns the entry's **current one-time code** (TOTP), computed on the server's c
 
 The code is valid for the rest of the current period: `expires_in` is the number of whole seconds until it changes (`1` to `period`), so the time actually left is between `expires_in - 1` and `expires_in` seconds. Do not cache a code, and do not fill one with `expires_in` of `2` or less - wait `expires_in` seconds and fetch the next one.
 
-The same rules apply as for [reading the entry](#get-entry): you need read permission, the entry must not be sealed for you, and a second-password-protected entry needs `X-Second-Password`. Long-lived API tokens cannot read one-time codes; log in to obtain a session. An entry whose [`has_otp`](#compact-representation) is `false` (`totp.state` other than `set`) has no code to return. To store, replace or remove the settings a code is computed from, see [One-Time Code Settings](#one-time-code-settings).
+The same rules apply as for [reading the entry](#get-entry): you need read permission, the entry must not be sealed for you, and a second-password-protected entry needs `X-Second-Password`; *Server 20.0.0 and later:* where the database asks for a reason before a value is shown, the request also needs the user's reason in `X-PD-Reason` (see [A Reason for Reading or Deleting](#users-reason)). Long-lived API tokens cannot read one-time codes; log in to obtain a session. An entry whose [`has_otp`](#compact-representation) is `false` (`totp.state` other than `set`) has no code to return. To store, replace or remove the settings a code is computed from, see [One-Time Code Settings](#one-time-code-settings).
 
 ### Path Parameters
 
@@ -1286,6 +1360,7 @@ The same rules apply as for [reading the entry](#get-entry): you need read permi
 | Header | Required | Description |
 |--------|----------|-------------|
 | `X-Second-Password` | Conditional | Base64-encoded. Required if the entry has a second password (`has_second_pass: true`) - and, for a link, if the entry it points to has one |
+| `X-PD-Reason` | Conditional | *Server 20.0.0 and later.* Base64 of the UTF-8 text of the user's reason. Required where the database's `audit.reason.reveal` is `true`; see [A Reason for Reading or Deleting](#users-reason) |
 
 ### Response
 
@@ -1313,9 +1388,10 @@ The same rules apply as for [reading the entry](#get-entry): you need read permi
 
 | Status | `error.code` | Meaning |
 |:------:|:------------:|---------|
-| `400` | `400` | `X-Second-Password` longer than 1024 characters |
+| `400` | `400` | `X-Second-Password` longer than 1024 characters; *Server 20.0.0 and later:* an `X-PD-Reason` that holds no reason |
 | `401` | `401` | Not authenticated |
 | `403` | `403` | No permission (on the entry or, for a link, on the entry it points to); sealed; long-lived API token; the entry uses an old form of second-password protection that the REST API cannot check |
+| `403` | `403` | *Server 20.0.0 and later.* With `error.word` `reason required`: no `X-PD-Reason` where the database asks for a reason before a value is shown (see [A Reason for Reading or Deleting](#users-reason)). Ask the user for a reason and send the request again with it |
 | `403` | `4031` | Wrong or missing second password (for a link, also the linked entry's) |
 | `403` | `4030` | *Server 20.0.0 and later.* An [entry of a converted database](#second-password-protection) that the server does not open here (for a link, also the linked entry) |
 | `404` | `404` | Database or entry not found, or the entry is in the recycle bin |
@@ -1332,10 +1408,10 @@ The same rules apply as for [reading the entry](#get-entry): you need read permi
     For a link, the code comes from the link's **own** TOTP settings - the same code the Windows client shows for that link. The entry it points to must still be readable by you and must not be in the recycle bin.
 
 !!! info "Audit"
-    Every successful call is recorded as an entry access in the server's audit log, and "password accessed" alerts fire for it - for a link, alerts set on the link and on the entry it points to. A refused call is recorded as a failed entry access and written to the server log, but fires no alert.
+    Every successful call is recorded as an entry access in the server's audit log -- *Server 20.0.0 and later:* with the user's reason where the request carries `X-PD-Reason` --, and "password accessed" alerts fire for it - for a link, alerts set on the link and on the entry it points to. A refused call is recorded as a failed entry access and written to the server log, but fires no alert.
 
 !!! tip "Telling the errors apart"
-    Match `error.code`, never the message. `403` with `4031` means prompt for the second password; a plain `403` means do not. `404` with `4041` means the entry exists but has no one-time code; a plain `404` means there is no such entry. A server older than 20.0.0 does not know this endpoint and answers a plain `404` - and omits `has_otp` from its entries, which is the better way to detect the feature.
+    Match `error.code`, never the message. `403` with `4031` means prompt for the second password, and (*Server 20.0.0 and later*) `403` with `error.word` `reason required` means ask the user for a reason; any other `403` means do neither. `404` with `4041` means the entry exists but has no one-time code; a plain `404` means there is no such entry. A server older than 20.0.0 does not know this endpoint and answers a plain `404` - and omits `has_otp` from its entries, which is the better way to detect the feature.
 
 ### Examples
 
@@ -1352,6 +1428,14 @@ The same rules apply as for [reading the entry](#get-entry): you need read permi
     curl -X GET "https://<server>:8714/v2.0/databases/a1b2c3d4-e5f6-7890-abcd-ef1234567890/entries/e1a2b3c4-d5e6-7890-abcd-ef1234567890/otp" \
         -H "Authorization: Bearer <token>" \
         -H "X-Second-Password: $(echo -n 'mySecretPass' | base64)"
+    ```
+
+=== "curl (with a reason)"
+
+    ```bash
+    curl -X GET "https://<server>:8714/v2.0/databases/a1b2c3d4-e5f6-7890-abcd-ef1234567890/entries/e1a2b3c4-d5e6-7890-abcd-ef1234567890/otp" \
+        -H "Authorization: Bearer <token>" \
+        -H "X-PD-Reason: $(printf '%s' 'Ticket 4711: password rotation' | base64 | tr -d '\n')"
     ```
 
 ---

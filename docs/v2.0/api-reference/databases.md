@@ -15,7 +15,7 @@ The database object uses different representations depending on scope and contex
 
 - **Client scope** and **admin list** responses return a **compact representation**: `id`, `name`, `description`, `updated_at`, `icons`, `recycle_bin`.
 - **Admin detail** responses (`GET /v2.0/admin/databases/{id}`) return the **full representation** with all fields.
-- *Server 20.0.0 and later:* [Get Database](#get-database) and [Get Database (Admin)](#get-database-admin) also carry `attachment_max_size`; see [Attachment Size Limit](#attachment-size-limit).
+- *Server 20.0.0 and later:* [Get Database](#get-database) and [Get Database (Admin)](#get-database-admin) also carry `attachment_max_size` and `audit`; see [Attachment Size Limit](#attachment-size-limit) and [Audit Settings](#audit-settings).
 
 | Field | Type | Writable | Description |
 |-------|------|:--------:|-------------|
@@ -34,6 +34,7 @@ The database object uses different representations depending on scope and contex
 | `icons` | object | No | [Database icon](icons.md) capability of this database for the current caller, in every representation and both scopes - see [Icons Capability](#icons-capability). Absent on servers older than 20.0.0 |
 | `recycle_bin` | object | No | [Recycle bin](recyclebin.md) capability of this database for the current caller, in every representation and both scopes - see [Recycle Bin Capability](#recycle-bin-capability). Absent on servers older than 20.0.0 |
 | `attachment_max_size` | integer or null | No | The largest file, in bytes, that an upload of document or certificate content takes in this database; `null` where the server cannot read the limit at the moment. In [Get Database](#get-database) and [Get Database (Admin)](#get-database-admin) only - see [Attachment Size Limit](#attachment-size-limit). Absent on servers older than 20.0.0 |
+| `audit` | object | No | The database's audit settings, which say whether a read of an entry's values and a delete need the user's reason. In [Get Database](#get-database) and [Get Database (Admin)](#get-database-admin) only - see [Audit Settings](#audit-settings). Absent on servers older than 20.0.0 |
 
 !!! warning "Field-Level Authorization"
     The `disabled`, `db_supervisors`, and `include_server_supervisors` fields can only be modified by users with database management permission (Server Administrators or Database Administrators for this database). `db_admins` can only be modified by a Server Administrator, or by an owner of the database who holds the Database Administrator role. If an unauthorized user attempts to change these fields, the server returns `403 Forbidden`.
@@ -97,6 +98,32 @@ The limit is the policy **Maximum size of an attachment** (`content.attachment.m
 | absent | The server is older than 20.0.0 |
 
 Check a file's size against `attachment_max_size` before you upload it: the server reads the whole body before it answers `413`. An administrator can change the policy at any time, and the server judges each upload by the limit in force when it arrives: read the value again when the user opens the database rather than keeping it for the whole session. Where the value is `null` or absent, check only the route's own maximum of 64 MiB; the server still judges the upload. Match the status and `error.code`, never the message, which is localizable.
+
+### Audit Settings
+
+*Server 20.0.0 and later.*
+
+[Get Database](#get-database) and [Get Database (Admin)](#get-database-admin) carry `audit`, the database's audit settings by their setting id, each a boolean and never left out. It is the object that [Open a Database](channel.md#open-a-database) of the client channel answers, from the same settings. The lists of databases, and the answers of [Create Database (Admin)](#create-database-admin) and [Update Database (Admin)](#update-database-admin), do not carry it.
+
+```json
+"audit": {
+    "audit.log_secret_access": false,
+    "audit.reason.delete": true,
+    "audit.reason.reveal": true
+}
+```
+
+| Member | `true` means |
+|--------|--------------|
+| `audit.log_secret_access` | Each use of a password or another protected value in this database is recorded in the audit trail. It concerns the apps that sync the database through the [client channel](channel.md), which report each use; the REST reads of an entry's values and of its one-time code are recorded in any case |
+| `audit.reason.delete` | A delete needs the user's reason: [Delete Entry](entries.md#delete-entry), [Delete Folder](folders.md#delete-folder) and the recycle bin's [Delete Item](recyclebin.md#delete-item) and [Empty Recycle Bin](recyclebin.md#empty-recycle-bin) answer `403` with `error.word` `reason required` without one. Set by the server's policy **Ask for a reason before deleting**, or by the database's own setting to ask for a reason when deleting |
+| `audit.reason.reveal` | A read that hands out a password or another protected value needs the user's reason: [Get Entry](entries.md#get-entry) and [Get One-Time Code](entries.md#get-one-time-code) answer `403` with `error.word` `reason required` without one. Set by the server's policy **Ask for a reason before revealing a secret value** |
+
+The reason travels in the `X-PD-Reason` header; see [A Reason for Reading or Deleting](entries.md#users-reason).
+
+**Fail closed.** Where the server cannot read the database's audit settings at the moment, all three members are `true`, and every request listed above needs a reason until the settings can be read again.
+
+An administrator can change the settings at any time, and the server judges each request by the settings in force when it arrives: read `audit` again each time the user opens the database, and handle `403` with `error.word` `reason required` also where `audit` said that no reason is asked. Ignore a member you do not know, treat a member that is not a boolean as `true`, and treat a database without `audit` -- on a server older than 20.0.0 -- as one that asks for no reason.
 
 ---
 
@@ -234,7 +261,12 @@ Returns details of a specific database that the user has access to. Returns the 
         "keep": 1000,
         "can_manage": false
     },
-    "attachment_max_size": 67108864
+    "attachment_max_size": 67108864,
+    "audit": {
+        "audit.log_secret_access": false,
+        "audit.reason.delete": false,
+        "audit.reason.reveal": false
+    }
 }
 ```
 
@@ -602,7 +634,12 @@ Returns the **full representation** of a specific database, including size, entr
         "keep": 1000,
         "can_manage": false
     },
-    "attachment_max_size": 67108864
+    "attachment_max_size": 67108864,
+    "audit": {
+        "audit.log_secret_access": false,
+        "audit.reason.delete": false,
+        "audit.reason.reveal": false
+    }
 }
 ```
 

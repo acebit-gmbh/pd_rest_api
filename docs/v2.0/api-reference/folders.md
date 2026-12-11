@@ -560,6 +560,12 @@ Any other non-empty value answers `400` and deletes nothing; `mode=` with no val
 
 The presence of the [`recycle_bin`](databases.md#recycle-bin-capability) object on the database object is how a client detects that the server reads `mode` and serves the recycle-bin routes. When that object's `enabled` is `false`, the server keeps no recycle bin and a `recycle` delete removes the folder permanently -- the same thing the Windows client does under that setting. Read the capability before you tell a user that a deletion can be undone.
 
+### Request Headers
+
+| Header | Required | Description |
+|--------|----------|-------------|
+| `X-PD-Reason` | Conditional | *Server 20.0.0 and later.* Base64 of the UTF-8 text of the user's reason. Required where the database's `audit.reason.delete` is `true`; see [A Reason for Reading or Deleting](entries.md#users-reason) |
+
 ### Response
 
 `204 No Content`
@@ -570,15 +576,15 @@ No response body. Both modes answer alike.
 
 | Status | Description |
 |--------|-------------|
-| `400 Bad Request` | `mode` is neither `recycle` nor `permanent`; nothing is deleted. Default message: `The "mode" parameter accepts only "recycle" or "permanent".` |
+| `400 Bad Request` | `mode` is neither `recycle` nor `permanent`; nothing is deleted. Default message: `The "mode" parameter accepts only "recycle" or "permanent".` *Server 20.0.0 and later:* also an `X-PD-Reason` that holds no reason (see [A Reason for Reading or Deleting](entries.md#users-reason)) |
 | `401 Unauthorized` | Missing or invalid authentication token |
-| `403 Forbidden` | Insufficient permissions (`error.code` `403`), **or** the folder, or something inside it, is locked for editing by another user's app (`error.code` `4035`), **or** (*Server 20.0.0 and later*) the folder holds an item you may not see or may not delete (`error.code` `403`, see the note below), **or** (*Server 20.0.0 and later*) a delete that would destroy the folder -- `mode=permanent`, or any mode while the database keeps no recycle bin -- while it holds an entry protected by a second password (`error.code` `4030`) |
+| `403 Forbidden` | Insufficient permissions (`error.code` `403`), **or** the folder, or something inside it, is locked for editing by another user's app (`error.code` `4035`), **or** (*Server 20.0.0 and later*) the folder holds an item you may not see or may not delete (`error.code` `403`, see the note below), **or** (*Server 20.0.0 and later*) a delete that would destroy the folder -- `mode=permanent`, or any mode while the database keeps no recycle bin -- while it holds an entry protected by a second password (`error.code` `4030`), **or** (*Server 20.0.0 and later*) no `X-PD-Reason` where the database asks for a reason before anything is deleted (`error.code` `403`, `error.word` `reason required`, see [A Reason for Reading or Deleting](entries.md#users-reason)); nothing is deleted |
 | `404 Not Found` | Database or folder not found |
 | `409 Conflict` | *Server 20.0.0 and later.* With `mode=permanent`: a backup is copying this database at the moment. Nothing is deleted. Try again in a moment |
 | `503 Service Unavailable` | *Server 20.0.0 and later.* The database is not available at the moment (see [Databases Not Available at the Moment](databases.md#databases-not-available-at-the-moment)), or the change could not be written to the database; nothing is deleted. Try again later |
 
 !!! note "A folder holding an item locked for editing is not deleted"
-    *Server 20.0.0 and later.* When another user's app holds the folder itself, or any sub-folder or entry below it, locked for editing, both modes answer `403` with `error.code` `4035` (`PD_ERRCODE_ITEM_LOCKED`) and the message "The item is being edited by another user."; the whole folder stays exactly as the request found it, down to the last entry. Only an app that locks an item while its user edits it, an older client that does not use the [client channel](channel.md), sets such a lock; the Windows client does not lock items, so an entry or folder open for editing there does not block the request. Tell the two `403`s apart by the numeric `error.code`, never by the message, which follows the server's language: on `4035` the user can try again once the other user is done, on a plain `403` they cannot.
+    *Server 20.0.0 and later.* When another user's app holds the folder itself, or any sub-folder or entry below it, locked for editing, both modes answer `403` with `error.code` `4035` (`PD_ERRCODE_ITEM_LOCKED`) and the message "The item is being edited by another user."; the whole folder stays exactly as the request found it, down to the last entry. Only an app that locks an item while its user edits it, an older client that does not use the [client channel](channel.md), sets such a lock; the Windows client does not lock items, so an entry or folder open for editing there does not block the request. Tell the two `403`s apart by the numeric `error.code`, never by the message, which follows the server's language: on `4035` the user can try again once the other user is done, on a plain `403` they cannot -- unless its `error.word` is `reason required`: then they can, with a reason (see [A Reason for Reading or Deleting](entries.md#users-reason)).
 
 !!! note "A folder holding an item you may not delete is not deleted"
     *Server 20.0.0 and later.* A folder is deleted, in both modes, only when you may see (use permission) and delete every sub-folder and entry inside it, at any depth. Otherwise the request answers `403` with `error.code` `403` and the message "The folder contains an item you may not delete; nothing has been deleted.", and the folder and everything in it stay as they were. The check comes after the `4035` above. The same rule applies when a folder is destroyed from the recycle bin with [Delete Item](recyclebin.md#delete-item), and [Empty Recycle Bin](recyclebin.md#empty-recycle-bin) leaves such a folder in the bin.
@@ -597,6 +603,14 @@ No response body. Both modes answer alike.
     ```bash
     curl -X DELETE "https://<server>:8714/v2.0/databases/a1b2c3d4-e5f6-7890-abcd-ef1234567890/folders/f1a2b3c4-d5e6-7890-abcd-ef1234567890?mode=permanent" \
         -H "Authorization: Bearer <token>"
+    ```
+
+=== "curl (with a reason)"
+
+    ```bash
+    curl -X DELETE "https://<server>:8714/v2.0/databases/a1b2c3d4-e5f6-7890-abcd-ef1234567890/folders/f1a2b3c4-d5e6-7890-abcd-ef1234567890" \
+        -H "Authorization: Bearer <token>" \
+        -H "X-PD-Reason: $(printf '%s' 'Clean-up after the migration (ticket 4711)' | base64 | tr -d '\n')"
     ```
 
 ---

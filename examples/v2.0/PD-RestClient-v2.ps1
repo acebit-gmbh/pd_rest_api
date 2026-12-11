@@ -30,6 +30,19 @@
 
 # --- Helper ---
 
+function ConvertTo-PDReasonHeader {
+    <#
+    .SYNOPSIS
+        Server 20.0.0 and later: the value of the X-PD-Reason header - Base64
+        of the UTF-8 text of the user's reason (1 to 512 characters, no line
+        breaks). Send it where the database's 'audit' (Get-PDDatabase) asks
+        for a reason: audit.reason.reveal for Get-PDEntry and
+        Get-PDEntryOneTimeCode, audit.reason.delete for the deletes.
+    #>
+    param([Parameter(Mandatory)] [string] $Reason)
+    return [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($Reason))
+}
+
 function Invoke-PDRequest {
     <#
     .SYNOPSIS
@@ -316,11 +329,14 @@ function Remove-PDFolder {
         [Parameter(Mandatory)] [PSCustomObject] $Session,
         [Parameter(Mandatory)] [string] $DatabaseId,
         [Parameter(Mandatory)] [string] $FolderId,
-        [ValidateSet("recycle", "permanent")] [string] $Mode
+        [ValidateSet("recycle", "permanent")] [string] $Mode,
+        [string] $Reason
     )
     $qp = @{}
     if ($Mode) { $qp.mode = $Mode }
-    Invoke-PDRequest -Session $Session -Path "/databases/$DatabaseId/folders/$FolderId" -Method DELETE -QueryParams $qp
+    $headers = @{}
+    if ($Reason) { $headers["X-PD-Reason"] = ConvertTo-PDReasonHeader $Reason }
+    Invoke-PDRequest -Session $Session -Path "/databases/$DatabaseId/folders/$FolderId" -Method DELETE -QueryParams $qp -Headers $headers
 }
 
 function Move-PDFolder {
@@ -345,12 +361,14 @@ function Get-PDEntry {
         [Parameter(Mandatory)] [PSCustomObject] $Session,
         [Parameter(Mandatory)] [string] $DatabaseId,
         [Parameter(Mandatory)] [string] $EntryId,
-        [string] $SecondPassword
+        [string] $SecondPassword,
+        [string] $Reason
     )
     $headers = @{}
     if ($SecondPassword) {
         $headers["X-Second-Password"] = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($SecondPassword))
     }
+    if ($Reason) { $headers["X-PD-Reason"] = ConvertTo-PDReasonHeader $Reason }
     return Invoke-PDRequest -Session $Session -Path "/databases/$DatabaseId/entries/$EntryId" -Headers $headers
 }
 
@@ -413,11 +431,14 @@ function Remove-PDEntry {
         [Parameter(Mandatory)] [PSCustomObject] $Session,
         [Parameter(Mandatory)] [string] $DatabaseId,
         [Parameter(Mandatory)] [string] $EntryId,
-        [ValidateSet("recycle", "permanent")] [string] $Mode
+        [ValidateSet("recycle", "permanent")] [string] $Mode,
+        [string] $Reason
     )
     $qp = @{}
     if ($Mode) { $qp.mode = $Mode }
-    Invoke-PDRequest -Session $Session -Path "/databases/$DatabaseId/entries/$EntryId" -Method DELETE -QueryParams $qp
+    $headers = @{}
+    if ($Reason) { $headers["X-PD-Reason"] = ConvertTo-PDReasonHeader $Reason }
+    Invoke-PDRequest -Session $Session -Path "/databases/$DatabaseId/entries/$EntryId" -Method DELETE -QueryParams $qp -Headers $headers
 }
 
 function Move-PDEntry {
@@ -483,9 +504,12 @@ function Remove-PDRecycleBinItem {
     param(
         [Parameter(Mandatory)] [PSCustomObject] $Session,
         [Parameter(Mandatory)] [string] $DatabaseId,
-        [Parameter(Mandatory)] [string] $ItemId
+        [Parameter(Mandatory)] [string] $ItemId,
+        [string] $Reason
     )
-    Invoke-PDRequest -Session $Session -Path "/databases/$DatabaseId/recyclebin/$ItemId" -Method DELETE
+    $headers = @{}
+    if ($Reason) { $headers["X-PD-Reason"] = ConvertTo-PDReasonHeader $Reason }
+    Invoke-PDRequest -Session $Session -Path "/databases/$DatabaseId/recyclebin/$ItemId" -Method DELETE -Headers $headers
 }
 
 function Clear-PDRecycleBin {
@@ -497,9 +521,12 @@ function Clear-PDRecycleBin {
     #>
     param(
         [Parameter(Mandatory)] [PSCustomObject] $Session,
-        [Parameter(Mandatory)] [string] $DatabaseId
+        [Parameter(Mandatory)] [string] $DatabaseId,
+        [string] $Reason
     )
-    Invoke-PDRequest -Session $Session -Path "/databases/$DatabaseId/recyclebin" -Method DELETE
+    $headers = @{}
+    if ($Reason) { $headers["X-PD-Reason"] = ConvertTo-PDReasonHeader $Reason }
+    Invoke-PDRequest -Session $Session -Path "/databases/$DatabaseId/recyclebin" -Method DELETE -Headers $headers
 }
 
 # --- One-Time Code ---
@@ -515,12 +542,14 @@ function Get-PDEntryOneTimeCode {
         [Parameter(Mandatory)] [PSCustomObject] $Session,
         [Parameter(Mandatory)] [string] $DatabaseId,
         [Parameter(Mandatory)] [string] $EntryId,
-        [string] $SecondPassword
+        [string] $SecondPassword,
+        [string] $Reason
     )
     $headers = @{}
     if ($SecondPassword) {
         $headers["X-Second-Password"] = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($SecondPassword))
     }
+    if ($Reason) { $headers["X-PD-Reason"] = ConvertTo-PDReasonHeader $Reason }
     return Invoke-PDRequest -Session $Session -Path "/databases/$DatabaseId/entries/$EntryId/otp" -Headers $headers
 }
 

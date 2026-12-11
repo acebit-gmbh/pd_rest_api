@@ -134,7 +134,9 @@ info:
     later, see `PolicyReply`), and the client channel's routes carry
     `word`, a stable English word that clients match instead of the
     message, and `retry_after` in seconds where they ask the client to wait
-    (Server 20.0.0 and later, see `ChannelErrorResponse`); clients must
+    (Server 20.0.0 and later, see `ChannelErrorResponse`), and so does a
+    read or a delete refused because the user's reason is missing
+    (`reason required`, see The user's reason below); clients must
     ignore members of `error` they do not know. See the
     `#/components/responses` section for reusable response definitions
     (`BadRequest`, `Unauthorized`, `Forbidden`, `NotFound`, `MethodNotAllowed`,
@@ -211,6 +213,27 @@ info:
     first sub-code of the `413` family) with
     HTTP `413`. Do not infer a reason from an unrecognised sub-code; show a neutral
     message. Always match the numeric code, never the localized message.
+
+    ## The user's reason
+
+    Server 20.0.0 and later: a database can ask for the user's reason
+    before a password or another protected value is shown, and before
+    anything is deleted; `audit` in `getDatabase` and `adminGetDatabase`
+    says which (`DatabaseAuditSettings`). Where `audit.reason.reveal` is
+    true, `getEntry` and `getEntryOneTimeCode` need the reason; where
+    `audit.reason.delete` is true, `deleteEntry`, `deleteFolder`,
+    `purgeRecycleBinItem` and `emptyRecycleBin` do. It travels in the
+    `X-PD-Reason` header (`ReasonHeader`): Base64 of its UTF-8 text, 1 to
+    512 characters, none of them a control character, a line or paragraph
+    separator, a bidirectional control or an invisible formatting
+    character. Without it those requests answer 403 with error.code 403
+    and `word` `reason required`, and nothing is read out or deleted: ask
+    the user and send the request again with the reason. On those requests
+    a header that holds no reason answers 400, whether a reason is asked
+    or not. The reason given is the reason of the request's record in the
+    audit trail. Where the server cannot read a database's audit settings
+    at the moment, all of them are true. `X-PD-Reason` is allowed by CORS.
+    A long-lived API token, and the admin scope, are judged the same way.
 
     ## Response headers
 
@@ -755,6 +778,9 @@ paths:
       description: |
         Server 20.0.0 and later: in a client-scope session a database an
         administrator has disabled answers `404`, as an unknown id does.
+        The answer carries `audit`, the database's audit settings
+        (`DatabaseAuditSettings`), which say whether a read of an entry's
+        values and a delete need the user's reason.
       parameters:
         - $ref: "#/components/parameters/DatabaseId"
       responses:
@@ -1008,13 +1034,15 @@ paths:
         - $ref: "#/components/parameters/DatabaseIdPath"
         - $ref: "#/components/parameters/FolderId"
         - $ref: "#/components/parameters/DeleteMode"
+        - $ref: "#/components/parameters/ReasonHeader"
       responses:
         "204":
           description: Folder deleted
         "400":
           description: |
             `mode` is neither `recycle` nor `permanent`; nothing was deleted
-            (`error.code` 400, Server 20.0.0 and later).
+            (`error.code` 400, Server 20.0.0 and later). Server 20.0.0 and
+            later: also an `X-PD-Reason` that holds no reason.
           content:
             application/json:
               schema:
@@ -1039,6 +1067,11 @@ paths:
             `error.code` 403: no permission to delete the folder, or (Server
             20.0.0 and later) it holds an item the caller may not see or may
             not delete; nothing was deleted.
+            `error.code` 403 with `word` `reason required` (Server 20.0.0 and
+            later): the database asks for the user's reason before anything
+            is deleted (`audit.reason.delete`) and the request carries no
+            `X-PD-Reason`; nothing was deleted. Ask the user and send the
+            request again with the reason.
           content:
             application/json:
               schema:
@@ -1201,6 +1234,7 @@ paths:
         - $ref: "#/components/parameters/DatabaseIdPath"
         - $ref: "#/components/parameters/EntryId"
         - $ref: "#/components/parameters/SecondPasswordHeader"
+        - $ref: "#/components/parameters/ReasonHeader"
       responses:
         "200":
           description: Full entry details
@@ -1208,6 +1242,19 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Entry"
+        "400":
+          description: |
+            Server 20.0.0 and later: `X-PD-Reason` holds no reason (empty,
+            sent twice, not Base64 of UTF-8 text, or not 1 to 512 allowed
+            characters).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: 400
+                  message: "The reason is not valid. A reason has 1 to 512 characters and no line breaks."
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -1222,6 +1269,11 @@ paths:
             `error.code` 403: no permission, the entry is sealed, or an
             `encrypted_file` or `certificate` entry, read directly or through a
             link, has legacy second-password protection that REST cannot verify.
+            `error.code` 403 with `word` `reason required` (Server 20.0.0 and
+            later): the database asks for the user's reason before a value is
+            shown (`audit.reason.reveal`) and the request carries no
+            `X-PD-Reason`; nothing is read out. Ask the user and send the
+            request again with the reason.
           content:
             application/json:
               schema:
@@ -1487,13 +1539,15 @@ paths:
         - $ref: "#/components/parameters/DatabaseIdPath"
         - $ref: "#/components/parameters/EntryId"
         - $ref: "#/components/parameters/DeleteMode"
+        - $ref: "#/components/parameters/ReasonHeader"
       responses:
         "204":
           description: Entry deleted
         "400":
           description: |
             `mode` is neither `recycle` nor `permanent`; nothing was deleted
-            (`error.code` 400, Server 20.0.0 and later).
+            (`error.code` 400, Server 20.0.0 and later). Server 20.0.0 and
+            later: also an `X-PD-Reason` that holds no reason.
           content:
             application/json:
               schema:
@@ -1513,6 +1567,11 @@ paths:
             20.0.0 and later): the entry is protected by a second password;
             nothing was deleted, in either `mode`.
             `error.code` 403: no permission to delete the entry.
+            `error.code` 403 with `word` `reason required` (Server 20.0.0 and
+            later): the database asks for the user's reason before anything
+            is deleted (`audit.reason.delete`) and the request carries no
+            `X-PD-Reason`; nothing was deleted. Ask the user and send the
+            request again with the reason.
           content:
             application/json:
               schema:
@@ -1741,7 +1800,11 @@ paths:
       tags:
         - Admin - Databases
       summary: Get a database by ID (admin)
-      description: Requires an admin-scoped session.
+      description: |
+        Requires an admin-scoped session. Server 20.0.0 and later: the
+        answer carries `audit`, the database's audit settings
+        (`DatabaseAuditSettings`), which say whether a read of an entry's
+        values and a delete need the user's reason.
       parameters:
         - $ref: "#/components/parameters/DatabaseId"
       responses:
@@ -4940,9 +5003,13 @@ paths:
         `X-Second-Password` for a protected entry (for a link, also for the
         entry it points to). For a link the code comes from the link's own TOTP
         settings. Long-lived API tokens are refused. The seed is never
-        returned. Every call is audited as an entry access.
+        returned. Every call is audited as an entry access. Server 20.0.0
+        and later: where the database asks for a reason before a value is
+        shown, the request needs the user's reason in `X-PD-Reason`, and the
+        reason given is the reason of the audit record.
       parameters:
         - $ref: "#/components/parameters/SecondPasswordHeader"
+        - $ref: "#/components/parameters/ReasonHeader"
       responses:
         "200":
           description: The current one-time code
@@ -4951,7 +5018,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/OneTimeCode"
         "400":
-          description: "`X-Second-Password` longer than 1024 characters"
+          description: |
+            `X-Second-Password` longer than 1024 characters; Server 20.0.0
+            and later: also an `X-PD-Reason` that holds no reason.
           content:
             application/json:
               schema:
@@ -4967,6 +5036,11 @@ paths:
             `error.code` 403: no permission (on the entry or a link's target),
             sealed, long-lived API token, or an old form of second-password
             protection the REST API cannot check.
+            `error.code` 403 with `word` `reason required` (Server 20.0.0 and
+            later): the database asks for the user's reason before a value is
+            shown (`audit.reason.reveal`) and the request carries no
+            `X-PD-Reason`; nothing is read out. Ask the user and send the
+            request again with the reason.
           content:
             application/json:
               schema:
@@ -5336,15 +5410,38 @@ paths:
         the bin as an item the caller may not delete does, and so does a
         folder that holds an item the caller may not see or may not delete;
         the other items are destroyed.
+
+        Where the database asks for a reason before anything is deleted,
+        the request needs the user's reason in `X-PD-Reason`, whatever the
+        bin holds, also when it is empty.
+      parameters:
+        - $ref: "#/components/parameters/ReasonHeader"
       responses:
         "204":
           description: The items the caller can see and may delete were destroyed
+        "400":
+          description: |
+            `X-PD-Reason` holds no reason (empty,
+            sent twice, not Base64 of UTF-8 text, or not 1 to 512 allowed
+            characters).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: 400
+                  message: "The reason is not valid. A reason has 1 to 512 characters and no line breaks."
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           description: |
             The database accepts no changes at the moment (`error.code` 403);
             nothing was destroyed.
+            `error.code` 403 with `word` `reason required`: the database asks for the user's reason before anything
+            is deleted (`audit.reason.delete`) and the request carries no
+            `X-PD-Reason`; nothing was destroyed. Ask the user and send the
+            request again with the reason.
           content:
             application/json:
               schema:
@@ -5389,9 +5486,27 @@ paths:
         `error.code` `403` and the message "The folder contains an item you
         may not delete; nothing has been deleted.", and the folder stays in
         the bin.
+
+        Where the database asks for a reason before anything is deleted,
+        the request needs the user's reason in `X-PD-Reason`.
+      parameters:
+        - $ref: "#/components/parameters/ReasonHeader"
       responses:
         "204":
           description: Item destroyed
+        "400":
+          description: |
+            `X-PD-Reason` holds no reason (empty,
+            sent twice, not Base64 of UTF-8 text, or not 1 to 512 allowed
+            characters).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error:
+                  code: 400
+                  message: "The reason is not valid. A reason has 1 to 512 characters and no line breaks."
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -5401,6 +5516,10 @@ paths:
             delete. `error.code` 4030 (`PD_ERRCODE_SECOND_PASSWORD_READ_ONLY`):
             an entry protected by a second password, or a folder that holds
             one. The item stays in the bin.
+            `error.code` 403 with `word` `reason required`: the database asks for the user's reason before anything
+            is deleted (`audit.reason.delete`) and the request carries no
+            `X-PD-Reason`; the item stays in the bin. Ask the user and send the
+            request again with the reason.
           content:
             application/json:
               schema:
@@ -6682,6 +6801,30 @@ components:
         `error.code` 4031.
       schema:
         type: string
+
+    ReasonHeader:
+      name: X-PD-Reason
+      in: header
+      required: false
+      description: |
+        Server 20.0.0 and later. Base64 (standard alphabet, with its `=`
+        padding, on one line) of the UTF-8 text of the user's reason: 1 to
+        512 characters, a surrogate pair counted as one, none of them a
+        control character (a line break or a tab included), a line or
+        paragraph separator, a bidirectional control or an invisible
+        formatting character such as a zero-width space or a byte order
+        mark. Required where the database's `audit` asks for a reason
+        (`audit.reason.reveal` for a read, `audit.reason.delete` for a
+        delete); without it the request answers 403 with `word`
+        `reason required`. Where it is not required it is still recorded
+        when given. Empty, sent twice, or not such a reason: 400. Send no
+        `X-PD-Reason` to a server whose databases carry no `audit`: its CORS
+        preflight does not allow the header.
+      schema:
+        type: string
+        format: byte
+        maxLength: 2732
+      example: VGlja2V0IDQ3MTE6IHBhc3N3b3JkIHJvdGF0aW9u
 
     FolderIdPath:
       name: folder_id
@@ -8017,6 +8160,42 @@ components:
         recycle_bin:
           $ref: "#/components/schemas/DatabaseRecycleBinCapability"
 
+    DatabaseAuditSettings:
+      type: object
+      readOnly: true
+      description: |
+        Server 20.0.0 and later, in the answers of `getDatabase` and
+        `adminGetDatabase` only: the database's audit settings by setting
+        id, the object `channelOpenDatabase` answers as `audit`, from the
+        same settings. `audit.reason.reveal` true: `getEntry` and
+        `getEntryOneTimeCode` need the user's reason in `X-PD-Reason`.
+        `audit.reason.delete` true (the server's policy, or the database's
+        own setting to ask for a reason when deleting): `deleteEntry`,
+        `deleteFolder`, `purgeRecycleBinItem` and `emptyRecycleBin` need it.
+        `audit.log_secret_access` true: each use of a protected value is
+        recorded. Where the server cannot read the settings at the moment,
+        all three are true. Absent on older servers: treat that as no reason
+        asked. Read it again each time the user opens the database; ignore a
+        member you do not know, and treat a member that is not a boolean as
+        true.
+      properties:
+        audit.log_secret_access:
+          type: boolean
+        audit.reason.delete:
+          type: boolean
+        audit.reason.reveal:
+          type: boolean
+      required:
+        - audit.log_secret_access
+        - audit.reason.delete
+        - audit.reason.reveal
+      additionalProperties:
+        type: boolean
+      example:
+        audit.log_secret_access: false
+        audit.reason.delete: true
+        audit.reason.reveal: true
+
     Database:
       description: |
         Full database representation returned by
@@ -8105,6 +8284,8 @@ components:
                 empty then answers `503`. Absent on older servers. Check a
                 file's size against it before the upload.
               example: 67108864
+            audit:
+              $ref: "#/components/schemas/DatabaseAuditSettings"
 
     # --- Recycle bin ---
     DatabaseRecycleBinCapability:
@@ -10228,10 +10409,11 @@ components:
             word:
               type: string
               description: |
-                Server 20.0.0 and later, on a client channel route and on a
-                client protocol refused at sign-in: a stable English word,
-                never localized; match it, never `message`. See
-                `ChannelErrorResponse`.
+                Server 20.0.0 and later, on a client channel route, on a
+                client protocol refused at sign-in, and on a read or a delete
+                refused because the user's reason is missing
+                (`reason required`): a stable English word, never localized;
+                match it, never `message`. See `ChannelErrorResponse`.
             protocol:
               type: object
               description: |
