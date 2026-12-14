@@ -1120,6 +1120,16 @@ paths:
         access. Servers older than 20.0.0 ignore the key; detect support by
         the presence of `totp` in any entry response.
 
+        A link (`is_link` `true`, Server 20.0.0 and later) whose body sends
+        no `totp` object (`null` or no key) starts with a copy of the
+        one-time-code settings of the entry it points to -- seed,
+        `algorithm`, `digits` and `period` --, as a link made in the Windows
+        client does, where that entry has a one-time code and the link is of
+        a type that may carry one; an entry whose values a second password
+        protects gives no copy. The settings are the link's own from then
+        on; `updateEntry` copies nothing. The copy is audited as part of the
+        creation, never as an access, and needs no `X-PD-Reason`.
+
         `image_custom`, `image_index` and `image_name` (validated from Server
         20.0.0 on) select the entry's icon: `image_custom: true` with
         `image_name` = the `name` of an icon of this database (see
