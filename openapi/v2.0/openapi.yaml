@@ -44,10 +44,13 @@ info:
     super-administrator's excepted), a change of its password other than
     with `changeMyPassword`, a change or removal of its directory binding
     with `adminUpdateUser`, repeated wrong passwords or codes on the
-    key-store endpoints, a disconnect of the user in the Server Manager and
-    a restart of the server end every REST session of the account;
-    `changeMyPassword` ends the account's other REST sessions and keeps the
-    calling one.
+    key-store endpoints, a disconnect of the user in the Server Manager, a
+    sign-in of the account over the classic protocol (for example the
+    Windows client) where the Second sign-in of the same user policy ends
+    the other session (a Server Manager sign-in excepted), and a restart
+    of the server end every REST session of the account;
+    `changeMyPassword` ends the account's other REST sessions and keeps
+    the calling one.
 
     Server 20.0.0 and later: the server's API token policies
     (auth.api_tokens.allowed, auth.api_tokens.max_lifetime) are checked on
@@ -551,8 +554,9 @@ paths:
             session, does not count towards the IP lockout (429) and issues no
             token and no `tfatoken`; a login
             answered `459` or `460`, or refused for another reason, ends none
-            of the account's sessions. The policy weighs the account's
-            sessions over the classic protocol alone, never its REST sessions.
+            of the account's sessions. On a login, the policy weighs the
+            account's sessions over the classic protocol alone, never its REST
+            sessions.
           headers:
             WWW-Authenticate:
               schema:
