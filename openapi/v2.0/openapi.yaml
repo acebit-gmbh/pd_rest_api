@@ -4554,10 +4554,14 @@ paths:
         account: the built-in administrator's password is changed or reset
         with `adminSetSuperAdminPassword` (Server 20.0.0 and later) or in the
         Password Depot Server Manager.
+        Not allowed for the caller's own account either (the account the
+        session or the long-lived API token belongs to): it answers 403 and
+        changes nothing; the caller changes their own password with
+        `changeMyPassword` (`/me/password`), which asks for the current
+        password.
         Server 20.0.0 and later: the new password must pass the server's
         account password policies that apply to the user; the minimum age
-        since the last change applies only when the caller sets their own
-        password.
+        since the last change does not apply.
       requestBody:
         required: true
         content:
@@ -4578,9 +4582,8 @@ paths:
             `new_password` is missing or empty, or the new password
             breaks the server's password rules (`error.code` 400): from
             Server 20.0.0 the account password policies that apply to
-            the user -- character groups and minimum length, and on the
-            caller's own account also history and the minimum age;
-            earlier servers apply the master-password rules of the
+            the user -- character groups and minimum length; earlier
+            servers apply the master-password rules of the
             client security policies.
             `error.message` starts with the refusal's first line and
             names each rule broken, its setting and the scope that set
