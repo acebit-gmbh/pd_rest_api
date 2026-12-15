@@ -283,9 +283,9 @@ Creates a new shared secret for an entry. The caller must have **share permissio
 | `protocol` | string | No | Access protocol: `"https"` (default) or `"pd-server"` |
 | `database_id` | string (UUID) | Yes | Database containing the entry to share |
 | `entry_id` | string (UUID) | Yes | Entry to share |
-| `expires_at` | string (ISO 8601) | No | Expiration timestamp |
+| `expires_at` | string (ISO 8601) | No | Expiration timestamp. *Server 20.0.0 and later:* it must lie after the server's current time (`400` otherwise). Omitted or `null`, the server's policy sets it (see Response below) |
 | `notes` | string | No | Notes for approvers or recipients |
-| `access_max` | integer | No | Maximum number of openings (default: `1`) |
+| `access_max` | integer | No | Maximum number of openings (default: `1`). The server's policy can lower it (see Response below) |
 | `include_totp` | boolean | No | Whether the recipient gets the entry's one-time code (default: `true`, also when omitted). Send `false` to share the entry without it - see [Full Representation](#full-representation) |
 | `approval_required` | boolean | No | Require approval (default: `false`) |
 | `quorum_n` | integer | No | Approvals required (default: `1`) |
@@ -313,6 +313,8 @@ Creates a new shared secret for an entry. The caller must have **share permissio
 `201 Created`
 
 Returns the full representation of the created secret. The `status` is set to `"available"` (or `"pending_approval"` if `approval_required` is `true`).
+
+The server's shared-secret policy applies to every new secret, and the response carries the values it applied. Where the policy sets a maximum number of opens (`shared_secret.max_opens`), an `access_max` above it is lowered to it, and an `access_max` below `1` is set to it. Where it sets a maximum lifetime (`shared_secret.max_lifetime`), an `expires_at` later than the creation time plus the lifetime is set to that time, and so is an omitted or `null` `expires_at`; without a maximum lifetime, an omitted or `null` `expires_at` answers `400`. These values are lowered without an error: read `access_max` and `expires_at` from the response, not from the request.
 
 ```json
 {
@@ -356,7 +358,7 @@ Returns the full representation of the created secret. The `status` is set to `"
 
 | Status | Description |
 |--------|-------------|
-| `400 Bad Request` | Invalid or missing required fields, or entry is protected by a second password, or (*Server 20.0.0 and later*) `recipient_ids` or `approver_ids` holds an id that names no user or group of the server, or `approver_ids` names the author or someone who is not one of the approvers of the database, or the secret needs approval and its approvers cannot give the approvals `quorum_n` asks -- see [Recipients and Approvers](#recipients-and-approvers) |
+| `400 Bad Request` | Invalid or missing required fields, or entry is protected by a second password, or (*Server 20.0.0 and later*) `recipient_ids` or `approver_ids` holds an id that names no user or group of the server, or `approver_ids` names the author or someone who is not one of the approvers of the database, or the secret needs approval and its approvers cannot give the approvals `quorum_n` asks -- see [Recipients and Approvers](#recipients-and-approvers), or (*Server 20.0.0 and later*) `expires_at` is at or before the server's current time ("The expiry date of this shared secret is in the past. Choose a later date and time."), checked once the entry is found and the caller's permissions on it are checked |
 | `401 Unauthorized` | Missing or invalid authentication token |
 | `403 Forbidden` | Insufficient permissions (no share permission on the entry), also for an entry of a database an administrator has disabled (*Server 20.0.0 and later*) |
 | `404 Not Found` | Database or entry not found |
@@ -705,7 +707,7 @@ Returns the full representation of the secret with `revoked` status.
 
 | Status | Description |
 |--------|-------------|
-| `400 Bad Request` | Secret is already revoked, consumed, or expired |
+| `400 Bad Request` | Secret is already revoked, consumed, or expired. *Server 20.0.0 and later:* the message names the state as `GET` shows it at that moment: "Access to the shared secret has been revoked.", "The shared secret has been consumed and can no longer be accessed." or "The shared secret has expired and can no longer be accessed." Match the status, never the message, which can be localized |
 | `401 Unauthorized` | Missing or invalid authentication token |
 | `403 Forbidden` | Not the author and not an admin |
 | `404 Not Found` | Secret not found |

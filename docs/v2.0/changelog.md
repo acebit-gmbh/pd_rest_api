@@ -95,6 +95,7 @@ Server 20.0.0 keeps the v2.0 routes and fields listed under Server 19.x and make
 - `recipient_ids` and `approver_ids` of a shared secret are matched as whole user and group ids, groups within groups included; an id that names no user or group, and the author among the approvers, answer `400`, and the author never approves or rejects their own secret
 - each approver a new shared secret names must be one of the approvers of its database -- its `db_supervisors` and, where `include_server_supervisors` is `true`, the server's policy setting `shared_secret.approvers` -- or the create answers `400`; an update checks the approvers it adds, and every one where it changes `database_id`
 - a new shared secret that needs approval answers `400` where its approvers cannot give the approvals its `quorum_n` asks, at least one: each user `approver_ids` names approves once, and so does each member of a group it names, the author never
+- `POST /secrets` and `POST /admin/secrets` answer `400` for an `expires_at` at or before the server's current time; nothing is created
 - `PATCH` of a permission answers `404` for a `principal_id` that names no user or group, and a change of its `seal_status` needs the issuer, a manager of the database or seal permission on the items it names
 - `deny` and `entry_deny` of a permission are always empty, and a request that names a right there answers `400`; so does a permission that names `print`, `export`, `save`, `auto_complete`, `addon_fill`, `addon_offer` or `sync`, which are set by policy
 - the rights of a permission build on each other: a combination such as `update` without `read` answers `400`, and so does an entry-level element that would give less than one above it
@@ -1265,6 +1266,15 @@ A secret that needs approval once the policy is applied is refused with `400` ("
 
 !!! warning "Behavior change for clients"
     Do not assume the request values were kept. Read the effective `status`, `approval_required`, `quorum_n`, `quorum_m`, `require_2fa`, `access_max` and `expires_at` from the `201` response, and handle `403` when the server does not allow the channel.
+
+#### An Expiry in the Past Is Refused, and Revoke Names the State (Behavior Change)
+
+`POST /secrets` and `POST /admin/secrets` answer `400` (`error.code` `400`) with the message "The expiry date of this shared secret is in the past. Choose a later date and time." when `expires_at` is at or before the server's current time, and create nothing. The expiry is checked once the entry is found and the caller's permissions on it are checked, so `404` and `403` come first, and before the server's shared-secret policy is applied. An omitted or `null` `expires_at` is not affected: the policy's maximum lifetime sets it, and without one the answer is `400`, as described above. The same rule applies to shared secrets created in the Windows client.
+
+`POST /secrets/{id}/revoke` and `POST /admin/secrets/{id}/revoke` answer a secret that is already revoked, consumed or expired with `400`, as before, and the message names its state: "Access to the shared secret has been revoked.", "The shared secret has been consumed and can no longer be accessed." or "The shared secret has expired and can no longer be accessed." The state is the one `GET` shows for the secret at that moment. The status code and `error.code` do not change.
+
+!!! warning "Behavior change for clients"
+    Send an `expires_at` that lies in the future, computed from the current time just before the request, or omit it where the server's policy sets a maximum lifetime. Match the status `400`, never the message, which is localizable.
 
 #### Creating a Secret Requires Read Permission (Behavior Change)
 
