@@ -4,7 +4,7 @@
 
 The server resolves, for each user, the [policies](policies.md) set for the server, for the user's groups and for the user, and delivers the result to the user's own sessions as one JSON document, the **client policy bundle**: the people-side settings an app applies -- those of users, not of databases and folders -- and the account password rules, as far as a policy sets them, each with its value, where the value comes from and whether it is enforced. A client does not need the policy registry or the policy documents to read it, and it needs no admin scope.
 
-The bundle is an API capability: the server issues it, and an app or an integration decides for itself what it does with it. No Password Depot app applies the bundle yet; see [Settings Clients Follow](policies.md#settings-clients-follow) for the settings Password Depot for Windows (Corporate Edition) follows by its own route.
+The bundle is an API capability: the server issues it, and an app or an integration decides for itself what it does with it. Password Depot for Windows (Corporate Edition) takes the same bundle over its own connection to the server, not through the REST API, and uses its values that are not `enforced` for the lock, clipboard and backup options, deleting the local copy of a remote database and the list of recently used databases, for users who have not chosen their own; the other Password Depot apps do not apply it. See [Settings Clients Follow](policies.md#settings-clients-follow) for the settings Password Depot for Windows (Corporate Edition) follows.
 
 | Where | What |
 |-------|------|
@@ -12,7 +12,7 @@ The bundle is an API capability: the server issues it, and an app or an integrat
 | [`POST /v2.0/auth/login`](authentication.md#success-response) and [`POST /v2.0/auth/webauthn/complete`](authentication.md#webauthn) | The same bundle as the member `policy` of a successful client-scope sign-in |
 
 !!! warning "Provisional for apps"
-    The members described on this page are what the server sends. Until a Password Depot app applies the bundle, its shape can still gain members. Ignore members you do not know, and treat a member that is absent as not set. For a setting absent from `people`, that means its product default applies, not that nothing restricts it (see [Settings](#settings)).
+    The members described on this page are what the server sends. The bundle's shape can still gain members. Ignore members you do not know, and treat a member that is absent as not set. For a setting absent from `people`, that means its product default applies, not that nothing restricts it (see [Settings](#settings)).
 
 ---
 

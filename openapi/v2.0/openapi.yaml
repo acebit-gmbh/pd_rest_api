@@ -3931,9 +3931,11 @@ paths:
         mirror server too. The body is the bundle as the server writes it,
         compact; the `policy` member of a client-scope sign-in answer is
         written the same way, each answer an issue of its own with its own
-        `issued`, `not_after` and `session`. An API capability: no Password
-        Depot app applies the bundle yet, and its shape can still gain
-        members. A further path segment answers `404`, as does a server
+        `issued`, `not_after` and `session`. An API capability: Password
+        Depot for Windows (Corporate Edition) takes the same bundle over
+        its own connection to the server, not through this API, and the
+        other Password Depot apps do not apply it. Its shape can still
+        gain members. A further path segment answers `404`, as does a server
         that issues no bundle; a `500` never means that no policy applies.
       responses:
         "200":
@@ -7891,8 +7893,7 @@ components:
         `people` in ascending order of their ids; do not depend on the
         order. A member that is absent is not set; a setting absent from
         `people` resolves to its product default (see `people`). Its shape
-        can still gain members until a Password Depot app applies it:
-        ignore members you do not know.
+        can still gain members: ignore members you do not know.
       required:
         - type
         - v

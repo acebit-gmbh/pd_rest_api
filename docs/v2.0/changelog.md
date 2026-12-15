@@ -625,7 +625,7 @@ The server refuses to create a long-lived API token whose scope does not fit the
 
 #### The User's Policies in the Sign-In Answer and at `GET /me/policy` (Behavior Change)
 
-The server delivers the policies that apply to the signed-in user to the user's own sessions as one JSON document, the client policy bundle: the people-side settings an app applies -- those of users, not of databases and folders -- and the account password rules, as far as the server, one of the user's groups or the user sets them, each with its value, where the value comes from and whether it is enforced. It is an API capability: the server issues it, and no Password Depot app applies it yet.
+The server delivers the policies that apply to the signed-in user to the user's own sessions as one JSON document, the client policy bundle: the people-side settings an app applies -- those of users, not of databases and folders -- and the account password rules, as far as the server, one of the user's groups or the user sets them, each with its value, where the value comes from and whether it is enforced. It is an API capability: the server issues it. Password Depot for Windows (Corporate Edition) takes the same bundle over its own connection to the server, not through the REST API, and the other Password Depot apps do not apply it.
 
 - **`GET /me/policy`** returns the bundle of the session's own account, in every session -- client or admin scope, long-lived API tokens included -- and on a mirror server too, with `Cache-Control: no-store` and no `ETag`. A further path segment answers `404`, another method `405` with `Allow: GET`, and `500` means the server issues bundles but could not issue this one, never that no policy applies.
 - **The sign-in answer.** A successful client-scope sign-in -- `POST /auth/login` with every `auth` method, and `POST /auth/webauthn/complete` -- carries the bundle of the session it opens as the member `policy`, after `access_token` and the trusted-device fields, which are unchanged. An admin-scope sign-in and every answer that issues no token carry none; where the server cannot issue the bundle, the sign-in succeeds without the member.
@@ -635,7 +635,7 @@ The server delivers the policies that apply to the signed-in user to the user's 
 See [Policies for Clients](api-reference/client-policy.md).
 
 !!! warning "Behavior change for clients"
-    The answer of a client-scope sign-in has a new member. A client that refuses members it does not know must accept `policy`. The shape of the bundle can still gain members until a Password Depot app applies it: ignore the members you do not know. Detect the feature by `policy` in a client-scope sign-in answer, or by `GET /me/policy` answering `200` with `type` `pd-policy-bundle`; `404` there means the server issues no bundle, while `500` means that it could not issue one at that moment, never that no policy applies.
+    The answer of a client-scope sign-in has a new member. A client that refuses members it does not know must accept `policy`. The shape of the bundle can still gain members: ignore the members you do not know. Detect the feature by `policy` in a client-scope sign-in answer, or by `GET /me/policy` answering `200` with `type` `pd-policy-bundle`; `404` there means the server issues no bundle, while `500` means that it could not issue one at that moment, never that no policy applies.
 
 #### A Sign-In Body Sent as a Form Answers `400` (Behavior Change)
 
