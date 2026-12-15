@@ -61,6 +61,7 @@ Server 20.0.0 keeps the v2.0 routes and fields listed under Server 19.x and make
 - new recycle-bin routes under `/databases/{db}/recyclebin` and a `recycle_bin` object on every database; a shared link of an entry in the recycle bin answers as a link that does not exist until the entry is restored
 - writing a link's fields answers `409`
 - `DELETE /admin/users/{id}` answers `409` where the user is the only owner of a database other than the user's own private database; that private database, where it is not deleted with the account, stays without an owner for a server administrator to take over
+- on a server set to create private databases for new users or group databases for new groups, `POST /admin/users` and `POST /admin/groups` create the new user's or group's database, as the Server Manager does; a `POST /admin/databases` with the same name afterwards answers `409`
 - `super_admin` in `roles` is not applied
 - a database's `name` ends in `.pdepot`: `.pswe` or `.pswd` at the end of a name sent is replaced with `.pdepot`, any other name without it gets `.pdepot` appended, and an upgraded server lists its `.pswe` and `.pswd` databases with `.pdepot` in their place where no other database already has that name
 - stricter passkey verification
@@ -901,6 +902,13 @@ See [Key Stores](api-reference/key-stores.md).
 - **No passwords.** No record holds a password, current or new.
 
 The Server Manager writes the same records for a new user or group and for an administrator's change of a user's password; a save there that changes the password and nothing else is recorded as `kind` `104` alone.
+
+#### New Users and Groups Get Their Automatic Database (Behavior Change)
+
+Where the server is set to create private databases for new users, `POST /admin/users` creates the new user's private database with the user, as the Server Manager does; where it is set to create group databases for new groups, `POST /admin/groups` creates the new group's database. The database gets the name and the permissions the Server Manager gives it: a private database whose name is taken gets the next free number (`_2`, `_3`), and no group database is created where a database of that name exists already. The response is unchanged (the user or group object, which does not name the database), and the database appears in `GET /admin/databases` like any other. `GET /admin/audit` returns a record of `kind` `603` ("Database installed") on the channel `rest` for it, with the signed-in account in `actor` and the new database as the `target`. Where the database cannot be created, the user or group is still created and the request answers `201`: the failure is written to the server log and recorded as a record of `kind` `603` with the outcome `failed`, the new user or group as the `target` and the reason. Where the server is not set to create these databases, nothing changes. See [Create User](api-reference/users.md#create-user-admin) and [Create Group](api-reference/groups.md#create-group-admin).
+
+!!! warning "Behavior change for clients"
+    A provisioning script that creates the database of a new user or group itself should first look for it in `GET /admin/databases`: on a server set to create these databases, it exists once `POST /admin/users` or `POST /admin/groups` has answered, and a `POST /admin/databases` with the same name answers `409`.
 
 #### `403` / `4032` When the Licensed Number of Users Is Reached (Behavior Change)
 

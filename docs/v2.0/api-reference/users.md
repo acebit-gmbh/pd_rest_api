@@ -624,6 +624,8 @@ POST /v2.0/admin/users
 
 Creates a new user.
 
+*Server 20.0.0 and later:* where the server is set to create private databases for new users, the user's private database is created with the user, with the name and the permissions the Server Manager gives it. The response is the user object, which does not name the database; the database appears in [`GET /admin/databases`](databases.md#list-all-databases-admin) like any other. Where the database cannot be created, the user is still created and the request answers `201`; the server log and the audit trail record the failure.
+
 #### Request Body
 
 | Field | Type | Required | Description |

@@ -258,6 +258,8 @@ POST /v2.0/admin/groups
 
 Creates a new group.
 
+*Server 20.0.0 and later:* where the server is set to create group databases for new groups, the group's database is created with the group, with the name and the permissions the Server Manager gives it; where a database of that name exists already, none is created. The response is the group object, which does not name the database; the database appears in [`GET /admin/databases`](databases.md#list-all-databases-admin) like any other. Where the database cannot be created, the group is still created and the request answers `201`; the server log and the audit trail record the failure.
+
 #### Request Body
 
 | Field | Type | Required | Description |
