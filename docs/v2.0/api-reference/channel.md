@@ -921,6 +921,9 @@ POST /v2.0/audit/outbox
 Reports what was looked at, printed or exported in an offline copy, so that the server records it as it records such
 a use made online. The route names no database: the body carries the database's id as `db`.
 It needs the database opened in this REST session.
+Where the database's `audit.log_secret_access` is `true`, a `reveal` or a `copy` of an entry with `time` also raises
+the `password_accessed` alerts that match it, as such a use made online does: each such alert sends one message per
+request, listing the entries and when they were used.
 
 #### Request Body
 

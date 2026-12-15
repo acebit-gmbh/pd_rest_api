@@ -71,7 +71,7 @@ Includes all compact fields plus:
 | `password_added` | A new password entry was added |
 | `password_deleted` | A password entry was deleted |
 | `password_modified` | A password entry was modified |
-| `password_accessed` | A password was accessed/viewed |
+| `password_accessed` | A password was accessed/viewed, also in an offline copy once the app reports it |
 | `folder_added` | A new folder was added |
 | `folder_deleted` | A folder was deleted |
 | `folder_modified` | A folder was modified |
