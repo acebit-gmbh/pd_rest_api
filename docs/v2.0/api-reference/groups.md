@@ -462,7 +462,7 @@ Returns the full representation of the updated group.
 | `401 Unauthorized` | Missing or invalid authentication token |
 | `403 Forbidden` | Insufficient permissions, or attempted to modify restricted fields without required role |
 | `404 Not Found` | Group or referenced parent group not found |
-| `409 Conflict` | Group name conflict |
+| `409 Conflict` | A group with this name already exists: another group has the new `name`, with the letters A to Z in any letter case, and nothing of the group is changed. The name a group already has may be sent back unchanged |
 
 #### Example
 

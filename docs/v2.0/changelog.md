@@ -32,6 +32,7 @@ Server 20.0.0 keeps the v2.0 routes and fields listed under Server 19.x and make
 - `credit_card.card` knows `other`; a write of `credit_card.card`, `putty.protocol` or `teamviewer.mode` answers `400` for a word it does not know, and `""` leaves the stored value as it is
 - a link must point to an entry that exists: `POST .../entries` with `is_link: true`, and a `PATCH` that makes an entry a link or changes the `linked_item` of a link, answer `400` for a `linked_item` that is empty or names no entry of the database or an entry in the recycle bin
 - a group name with one of the characters `\` `/` `:` `*` `?` `"` `<` `>` `|` answers `400` on `POST` and `PATCH /admin/groups`
+- `PATCH /admin/groups/{id}` answers `409` for a `name` that another group already has, as `POST /admin/groups` does, and changes nothing
 - the name of a `password_depot` account with one of those characters answers `400` on `POST` and `PATCH /admin/users`
 - a `member_of` that adds a group that does not exist answers `404` on `POST` and `PATCH` of `/admin/users` and `/admin/groups`, and a group's `member_of` that would make the group a member of itself, directly or through other groups, answers `400`; deleting a group removes its ID from the `member_of` of every user and group
 - `importance` strings map to the levels the desktop and mobile clients show; any other string answers `400` on entries and folders, and `""` leaves the stored level
@@ -1558,6 +1559,10 @@ Deleting a group -- with `DELETE /admin/groups/{id}`, in the Server Manager or b
 #### A Group Cannot Be a Member of Itself (Behavior Change)
 
 `PATCH /admin/groups/{id}` answers `400` "A group cannot be a member of itself or of one of its own members." for a `member_of` that adds the group's own ID, or the ID of a group that is a member of it, directly or through other groups, and nothing of the group is changed. Only the IDs the request adds are checked: groups taken over from a directory keep the nesting the directory has, and removing a group from `member_of` is always possible. See [Update Group](api-reference/groups.md#update-group-admin).
+
+#### A Group Cannot Take Another Group's Name (Behavior Change)
+
+`PATCH /admin/groups/{id}` answers `409` for a `name` that another group already has, with the letters A to Z in any letter case, as `POST /admin/groups` answers for a new group, and nothing of the group is changed. The name a group already has may be sent back unchanged. See [Update Group](api-reference/groups.md#update-group-admin).
 
 #### A Type Sub-Object That Is Not an Object, and a Number That Is Not Whole, Answer `400`
 
